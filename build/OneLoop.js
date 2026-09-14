@@ -752,9 +752,8 @@ class ScrollObserver extends MainLoopEntry {
     destroy() {
         if (this._needsUpdate) {
             this._needsUpdate = false;
+            this.stop();
 
-            // no need to control the index
-            // the flag needsUpdate does the job
             instances$1.splice(instances$1.indexOf(this), 1);
 
             if (instances$1.length === 0) {
@@ -813,10 +812,11 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     needsUpdate() {
-        return this._needsUpdate && 
-            scroll.needsUpdate() || 
-            this.scrollDivider > 1 && 
-			getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        return this._needsUpdate && (
+            scroll.needsUpdate() ||
+            this.scrollDivider > 1 &&
+            getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        )
     }
 
     hasEntry() {
