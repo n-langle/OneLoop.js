@@ -1,5 +1,5 @@
-import assign from '../function/assign'
-import ThrottledEvent from './ThrottledEvent'
+import assign from '../function/assign.js'
+import ThrottledEvent from './ThrottledEvent.js'
 
 const 
     instances = [],

@@ -1,4 +1,4 @@
-import now from '../function/now'
+import now from '../function/now.js'
 
 const 
     entries = []

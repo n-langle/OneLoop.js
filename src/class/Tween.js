@@ -1,8 +1,8 @@
-import MainLoopEntry from './MainLoopEntry'
-import assign from '../function/assign'
-import now from '../function/now'
-import easings from '../object/easings'
-import mainLoop from '../object/mainLoop'
+import MainLoopEntry from './MainLoopEntry.js'
+import assign from '../function/assign.js'
+import now from '../function/now.js'
+import easings from '../object/easings.js'
+import mainLoop from '../object/mainLoop.js'
 
 class Tween extends MainLoopEntry {
     constructor(options) {

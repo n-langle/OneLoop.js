@@ -1,4 +1,4 @@
-import MainLoopEntry from './MainLoopEntry'
+import MainLoopEntry from './MainLoopEntry.js'
 
 const instances = []
 

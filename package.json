@@ -4,7 +4,12 @@
     "description": "Javascript animation library. Provide scroll observer, tween, throttled event, splitted text, vector2, easings in a bundle of about 5kb gzipped",
     "type": "module",
     "main": "./build/OneLoop.min.js",
-    "module": "./build/OneLoop.min.js",
+    "module": "./src/main.js",
+    "sideEffects": false,
+    "files": [
+        "build",
+        "src"
+    ],
     "scripts": {
         "start": "npm run dev",
         "dev": "concurrently --names \"ROLLUP,HTTP\" -c \"bgBlue.bold,bgRed.bold\" \"rollup -c rollup.config.js  --watch\" \"http-server --proxy http://localhost:8080/test/\"%",

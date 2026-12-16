@@ -1,12 +1,12 @@
-import assign from '../function/assign'
-import getElements from '../function/getElements'
-import MainLoopEntry from '../class/MainLoopEntry'
-import ThrottledEvent from '../class/ThrottledEvent'
-import ScrollObserverEntry from '../class/ScrollObserverEntry'
-import Vector2 from '../class/Vector2'
-import getWindowScroll from '../function/getWindowScroll'
-import getDocumentScrollSize from '../function/getDocumentScrollSize'
-import noop from '../function/noop'
+import assign from '../function/assign.js'
+import getElements from '../function/getElements.js'
+import MainLoopEntry from '../class/MainLoopEntry.js'
+import ThrottledEvent from '../class/ThrottledEvent.js'
+import ScrollObserverEntry from '../class/ScrollObserverEntry.js'
+import Vector2 from '../class/Vector2.js'
+import getWindowScroll from '../function/getWindowScroll.js'
+import getDocumentScrollSize from '../function/getDocumentScrollSize.js'
+import noop from '../function/noop.js'
 
 const
     instances = []

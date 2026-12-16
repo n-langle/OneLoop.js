@@ -1,9 +1,9 @@
-import assign from '../function/assign'
-import noop from '../function/noop'
-import getElements from '../function/getElements'
-import Vector2 from './Vector2'
-import getDocumentScrollSize from '../function/getDocumentScrollSize'
-import getWindowScroll from '../function/getWindowScroll'
+import assign from '../function/assign.js'
+import noop from '../function/noop.js'
+import getElements from '../function/getElements.js'
+import Vector2 from './Vector2.js'
+import getDocumentScrollSize from '../function/getDocumentScrollSize.js'
+import getWindowScroll from '../function/getWindowScroll.js'
 
 class ScrollObserverEntry {
     constructor(element, options, scrollInfos) {
