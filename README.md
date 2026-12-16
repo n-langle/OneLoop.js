@@ -395,7 +395,8 @@ new SplittedText(element: Element, options?: {
     preserve?: string,
     lineWrapper?: (line: string) => string,
     wordWrapper?: (word: string) => string,
-    charWrapper?: (char: string) => string
+    charWrapper?: (char: string) => string,
+    srOnlyWrapper?: (text: string) => string
 })
 ```
 
@@ -409,6 +410,7 @@ new SplittedText(element: Element, options?: {
 | `lineWrapper` | function | `<span class="st-line">` | Returns the HTML wrapping a line. |
 | `wordWrapper` | function | `<span class="st-word">` | Returns the HTML wrapping a word. |
 | `charWrapper` | function | `<span class="st-char">` | Returns the HTML wrapping a character. |
+| `srOnlyWrapper` | function | returns nothing | Accessibility, off by default. Returns the HTML of a copy of the text for screen readers. See [Accessibility](#accessibility). |
 
 The options can be combined: lines are split first, then words, then characters. `{ byLine: true, byWord: true, byChar: true }` gives lines containing words containing characters.
 
@@ -426,6 +428,31 @@ new SplittedText(element, {
     wordWrapper: word => `<span class="word"><span class="word__inner">${ word }</span></span>`
 });
 ```
+
+### Accessibility
+
+Some screen readers read a text split into characters one character at a time, or words with pauses between them. With `srOnlyWrapper`, screen readers read the original text instead:
+
+```javascript
+new SplittedText(title, {
+    byChar: true,
+    srOnlyWrapper: text => `<span class="sr-only">${ text }</span>`
+});
+```
+
+```html
+<h1>
+    <span class="sr-only">Original text</span>
+    <span aria-hidden="true"><!-- the split text --></span>
+</h1>
+```
+
+- `srOnlyWrapper` receives the original text of the element, escaped for HTML. When it returns a non-empty string, that HTML is inserted first in the element, and the split content is moved into a `<span aria-hidden="true">`, which screen readers skip.
+- The class and its CSS are yours: use the visually hidden class of your project (`sr-only`, `screen-reader-text`, `visually-hidden`...). The library injects no style.
+- It works on any element (heading, paragraph, `div`...), and the element itself gets no attribute.
+- The split spans are no longer direct children of the element: a selector such as `h1 > .st-word` no longer matches, use `h1 .st-word`.
+- Do not use it on text containing links or buttons: they would be hidden from screen readers while staying focusable, and the copy is plain text. Make such content accessible in your own markup.
+- Text selected with the mouse usually includes the hidden copy: the text is duplicated when copied and pasted.
 
 ### Methods
 
@@ -695,7 +722,7 @@ new MainLoopEntry({
 
 - **Split the text after the fonts are loaded.** `byLine` measures the rendered text. If a web font loads after the split, the lines are wrong. Wait for your fonts (`document.fonts.ready`, or the font loading strategy of your project) before creating the `SplittedText`.
 - **Reduced motion is up to you.** The library does not read `prefers-reduced-motion`. Check `matchMedia('(prefers-reduced-motion: reduce)').matches` and skip or shorten your animations.
-- **Accessibility of split text.** Some screen readers read a text split into characters one character at a time. Handle it in your markup, for example with a visually hidden copy of the text and `aria-hidden="true"` on the split element.
+- **Accessibility of split text.** Some screen readers read a text split into characters one character at a time. Use the [`srOnlyWrapper` option](#accessibility), or handle it in your own markup.
 - **`SplittedText` keeps the HTML it found at construction.** `split()` and `restore()` always start from it: changes made to the element content after the constructor are lost on the next split. Destroy the instance and create a new one after changing the text.
 - **Write styles in callbacks, read layout outside of them.** `ScrollObserver` measures all elements before running their callbacks. Reading the layout inside a callback (`offsetHeight`, `getBoundingClientRect()`) after writing a style forces the browser to compute the layout again.
 - **Destroy what you create in single-page applications.** Call `destroy()` when a component unmounts, or the static `destroy()` of each class (`ScrollObserver.destroy()`, `SplittedText.destroy()`, `ThrottledEvent.destroy()`) when the page changes.

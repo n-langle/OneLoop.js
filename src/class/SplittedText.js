@@ -1,4 +1,5 @@
 import assign from '../function/assign.js'
+import noop from '../function/noop.js'
 import ThrottledEvent from './ThrottledEvent.js'
 
 const 
@@ -14,6 +15,7 @@ class SplittedText {
         assign(this, SplittedText.defaults, options)
 
         this._originalInnerHTML = element.innerHTML
+        this._originalText = element.textContent
         this._element = element
         let width = window.innerWidth
         this._onResize = () => {
@@ -132,6 +134,20 @@ class SplittedText {
             )
         }
 
+        // accessibility, opt-in: screen readers read the original text from the
+        // markup returned by srOnlyWrapper, and skip the split text. The nodes
+        // are moved, not parsed again, and lines are already computed
+        const srOnly = this.srOnlyWrapper(escapeHTML(this._originalText))
+
+        if (srOnly) {
+            const hidden = document.createElement('span')
+
+            hidden.setAttribute('aria-hidden', 'true')
+            hidden.append(...element.childNodes)
+            element.append(hidden)
+            element.insertAdjacentHTML('afterbegin', srOnly)
+        }
+
         return this
     }
 }
@@ -148,6 +164,7 @@ SplittedText.defaults = {
     lineWrapper: getStringWrapper('st-line'),
     wordWrapper: getStringWrapper('st-word'),
     charWrapper: getStringWrapper('st-char'),
+    srOnlyWrapper: noop,
 }
 
 // ----
