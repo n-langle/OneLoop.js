@@ -88,7 +88,10 @@ class Tween extends MainLoopEntry {
 
     update(timestamp, tick) {
         const
-            result = (easings[this.easing]((timestamp - (this._startTime + this._pauseDuration)) / (this.duration * this._range)) * this._range) + 1 - this._range,
+            // easing is the name of one of the easings, or a function of its own
+            // (typeof first: easings[fn] would turn the function source into a key every frame)
+            easing = typeof this.easing === 'function' ? this.easing : easings[this.easing],
+            result = (easing((timestamp - (this._startTime + this._pauseDuration)) / (this.duration * this._range)) * this._range) + 1 - this._range,
             percent = compute[this._direction](result)
 
         this._executed = percent

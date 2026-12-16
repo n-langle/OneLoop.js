@@ -131,7 +131,7 @@ new Tween({
 const tween = new Tween({
     delay: 500,             // default: 0,
     duration: 500,          // default: 1000,
-    easing: 'easeInCubic',  // default: 'linear', see easings below for available functions
+    easing: 'easeInCubic',  // default: 'linear', see easings below for available functions, or a function: t => t * t
     loop: 1000,             // default: 0,
     reverse: true,          // default: false, reverse the animation at each loop
     autoStart: false,       // default: true
