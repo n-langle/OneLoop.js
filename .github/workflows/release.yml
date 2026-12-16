@@ -1,0 +1,68 @@
+# Creates the GitHub release of the version in package.json when it reaches
+# master, like the previous releases: the tag and the title are the bare
+# version (5.4.0), the notes list the feat, fix and perf commits since the
+# previous tag. A push to master whose version already has a tag does nothing,
+# so the version in package.json decides when a release is made.
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository with its history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/$version" > /dev/null; then
+            echo "Version $version already has a tag: no release."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # the builds are committed: a release must ship builds of its version
+      - name: Check that the builds carry the version
+        if: steps.version.outputs.exists != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for file in build/OneLoop.js build/OneLoop.min.js; do
+            if ! grep -q "^\* Version: $VERSION$" "$file"; then
+              echo "::error file=$file::$file is not built for version $VERSION: run npm run build and commit it."
+              exit 1
+            fi
+          done
+
+      - name: Write the release notes
+        if: steps.version.outputs.exists != 'true'
+        run: |
+          node .github/scripts/release-notes.mjs "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        if: steps.version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
