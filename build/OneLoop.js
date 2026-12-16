@@ -506,8 +506,14 @@ class ThrottledEvent extends MainLoopEntry {
 // utils
 // ----
 function dispatch(array, e) {
-    for (let i = 0; i < array.length; i++) {
-        array[i](e);
+    // iterate over a snapshot: a callback may add or remove callbacks (itself included)
+    // while we loop. Like EventTarget, a callback removed during dispatch is not called
+    const callbacks = array.slice();
+
+    for (let i = 0; i < callbacks.length; i++) {
+        if (array.indexOf(callbacks[i]) > -1) {
+            callbacks[i](e);
+        }
     }
 }
 
