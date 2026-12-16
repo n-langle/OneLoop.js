@@ -3,7 +3,10 @@ import now from '../function/now'
 const 
     entries = []
 let raf = null,
-    lastTime = null
+    lastTime = null,
+    // index of the entry being updated: remove() moves it back when it takes
+    // out an entry already visited, so the next one is not skipped
+    current
 
 // ----
 // the loop
@@ -16,12 +19,14 @@ function loop() {
         timestamp = now(),
         tick = (timestamp - lastTime) / 16.66
         
-    for (let i = 0; i < entries.length; i++) {					
-        if (entries[i].needsUpdate(timestamp)) {
-            entries[i].update(timestamp, tick)
+    for (current = 0; current < entries.length; current++) {
+        const entry = entries[current]
+
+        if (entry.needsUpdate(timestamp)) {
+            entry.update(timestamp, tick)
         } else {
-            entries.splice(i, 1)[0].complete(timestamp, tick)
-            i--
+            mainLoop.remove(entry)
+            entry.complete(timestamp, tick)
         }
     }
 
@@ -33,7 +38,7 @@ function loop() {
     }
 }
 
-export default {
+const mainLoop = {
     add(entry) {
         if (entries.indexOf(entry) === -1) {
             entries.push(entry)
@@ -55,6 +60,10 @@ export default {
 
         if (index > -1) {
             entries.splice(index, 1)
+
+            if (index <= current) {
+                current--
+            }
         }
 
         return this
@@ -80,3 +89,5 @@ export default {
         this.stop()
     }
 }
+
+export default mainLoop
