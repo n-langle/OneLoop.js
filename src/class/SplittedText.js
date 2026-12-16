@@ -78,7 +78,8 @@ class SplittedText {
             
             const
                 children = element.children,
-                lineWrapper = (line, suffix) => line ? this.lineWrapper(line) + suffix : ''
+                // drop the space added after the line's last word
+                lineWrapper = (line, suffix) => line ? this.lineWrapper(line.slice(0, -1)) + suffix : ''
             let line = '',
                 html = '',
                 lastOffsetTop = children[0].offsetTop
@@ -92,7 +93,7 @@ class SplittedText {
                     isBR = child.tagName === 'BR'
 
                 if (lastOffsetTop !== offsetTop || isBR) {
-                    html += lineWrapper(line.substring(-1), ' ')
+                    html += lineWrapper(line, ' ')
                     line = ''
                 }
 
