@@ -214,7 +214,8 @@ function unwrap(element, className) {
 }
 
 function getNewOuterHTML(node, strReplacement) {
-    return node.outerHTML.replace('>' + node.innerHTML + '<', '>' + strReplacement + '<')
+    // a function replacement: a string one would read "$&", "$$"... in the text as patterns
+    return node.outerHTML.replace('>' + node.innerHTML + '<', () => '>' + strReplacement + '<')
 }
 
 function wrapByWord(element, wrapper) {
