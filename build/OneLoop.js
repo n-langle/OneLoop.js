@@ -784,7 +784,6 @@ class ScrollObserver extends MainLoopEntry {
         this._onResize = () => this.refresh();
         this._lastScroll = getWindowScroll();
         this._needsUpdate = true;
-        this._lastSize = getDocumentScrollSize();
 
         resize$1 = resize$1 || new ThrottledEvent(window, 'resize');
         scroll = scroll || new ThrottledEvent(window, 'scroll');
