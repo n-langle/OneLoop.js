@@ -7,7 +7,6 @@
 * SPDX-License-Identifier: MIT
 * 
 * Credit for easing functions goes to : https://github.com/ai/easings.net/blob/master/src/easings/easingsFunctions.ts
-* Credit for Emoji regexp goes to : https://medium.com/reactnative/emojis-in-javascript-f693d0eb79fb
 */
 var easings = (function() {
     const
@@ -831,6 +830,10 @@ class ScrollObserver extends MainLoopEntry {
             scrollInfos = this.getScrollInfos(),
             entries = [];
 
+        // copy on write: a frame running the callbacks keeps its own arrays
+        this._elements = this._elements.slice();
+        this._entries = this._entries.slice();
+
         for (let i = 0; i < els.length; i++) {
             if (this._elements.indexOf(els[i]) === -1) {
                 entries.push(new ScrollObserverEntry(els[i], options, scrollInfos));
@@ -848,11 +851,16 @@ class ScrollObserver extends MainLoopEntry {
     unobserve(element) {
         const els = getElements(element);
 
+        // copy on write: a frame running the callbacks keeps its own arrays,
+        // and skips the entries removed meanwhile
+        this._elements = this._elements.slice();
+        this._entries = this._entries.slice();
+
         for (let i = 0; i < els.length; i++) {
             let index = this._elements.indexOf(els[i]);
             if (index > -1) {
                 this._elements.splice(index, 1);
-                this._entries.splice(index, 1);
+                this._entries.splice(index, 1)[0]._isUnobserved = true;
             }
         }
 
@@ -974,7 +982,9 @@ ScrollObserver.autoRefreshDelay = 1000;
 // ----
 function controlAll(entries, scrollInfos) {
     for (let i = 0; i < entries.length; i++) {
-        entries[i].control(scrollInfos);
+        if (!entries[i]._isUnobserved) {
+            entries[i].control(scrollInfos);
+        }
     }
 }
 
