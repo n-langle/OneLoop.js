@@ -1019,8 +1019,12 @@ class SplittedText {
             
             const
                 children = element.children,
-                // drop the space added after the line's last word
-                lineWrapper = (line, suffix) => line ? this.lineWrapper(line.slice(0, -1)) + suffix : '';
+                // wrap the line without the whitespace after its last word,
+                // which goes back between this line and the next one
+                lineWrapper = line => {
+                    const content = line.trimEnd();
+                    return content ? this.lineWrapper(content) + line.slice(content.length) : line
+                };
             let line = '',
                 html = '',
                 lastOffsetTop = children[0].offsetTop;
@@ -1031,23 +1035,27 @@ class SplittedText {
                 const
                     child = children[i],
                     offsetTop = child.offsetTop,
-                    isBR = child.tagName === 'BR';
+                    isBR = child.tagName === 'BR',
+                    next = child.nextSibling,
+                    // the whitespace really written after this child: adding a
+                    // space would split "<b>word</b>, " or "<b>word</b>s"
+                    after = next && next.nodeType === 3 ? next.data : '';
 
                 if (lastOffsetTop !== offsetTop || isBR) {
-                    html += lineWrapper(line, ' ');
+                    html += lineWrapper(line);
                     line = '';
                 }
 
                 if (!isBR) {
-                    line += child.outerHTML + ' ';
+                    line += child.outerHTML + after;
                 } else {
-                    html += '<br />';
+                    html += '<br />' + after;
                 }
 
                 lastOffsetTop = offsetTop;
             }
 
-            element.innerHTML = html + lineWrapper(line, '');
+            element.innerHTML = html + lineWrapper(line);
             element.innerHTML = unwrap(element, 'st-word-temp');
         }
 
@@ -1127,11 +1135,14 @@ function split(element, separator, wrapper, preserve) {
         element,
         text => {
             const trimmedText = text.trim();
-            const spaceAfter = text.charAt(text.length - 1) === ' ' ? ' ' : '';
 
-            return trimmedText !== '' ?
-                (separator === '' ? text : trimmedText).split(separator).map(wrapper).join(separator) + spaceAfter
-                : 
+            // keep the whitespace around the text as it is: it separates the text
+            // from the elements next to it. Words are split on any run of HTML
+            // whitespace (not on a non-breaking space), so a line break followed
+            // by an indentation does not give empty words
+            return trimmedText ?
+                text.replace(trimmedText, () => trimmedText.split(separator && /[ \t\n\r\f]+/).map(wrapper).join(separator))
+                :
                 text
         },
         child => {
