@@ -923,7 +923,16 @@ class SplittedText {
 
         this._originalInnerHTML = element.innerHTML;
         this._element = element;
-        this._onResize = this.split.bind(this);
+        let width = window.innerWidth;
+        this._onResize = () => {
+            // lines only move when the viewport width changes: skip height-only
+            // resizes (mobile address bar showing or hiding while scrolling)
+            // and the frames where the width has not changed since last split
+            if (width !== window.innerWidth) {
+                width = window.innerWidth;
+                this.split();
+            }
+        };
 
         if (!resize) {
             resize = new ThrottledEvent(window, 'resize');
@@ -967,8 +976,10 @@ class SplittedText {
             return this
         }
 
+        // reset the markup only: restore() would also unregister the resize
+        // callback, which byLine registers again just below
         if (element.innerHTML !== innerHTML) {
-            this.restore();
+            element.innerHTML = innerHTML;
         }
 
         if (this.byLine) {
