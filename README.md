@@ -412,13 +412,13 @@ new SplittedText(element: Element, options?: {
 | `charWrapper` | function | `<span class="st-char">` | Returns the HTML wrapping a character. |
 | `srOnlyWrapper` | function | returns nothing | Accessibility, off by default. Returns the HTML of a copy of the text for screen readers. See [Accessibility](#accessibility). |
 
-The options can be combined: lines are split first, then words, then characters. `{ byLine: true, byWord: true, byChar: true }` gives lines containing words containing characters.
+The options can be combined. `{ byLine: true, byWord: true, byChar: true }` gives lines containing words containing characters.
 
 **Words** are separated by any HTML whitespace (spaces, tabs, line breaks). A non-breaking space joins two words.
 
 **Characters** are what a reader sees as one character: an emoji with a skin tone (👍🏽), a family emoji (👨‍👩‍👧), a flag (🇫🇷) or a letter with a combining accent stays in one span. This uses `Intl.Segmenter`; without it (Firefox before 125), characters are split by code point, so composed emoji are cut into several spans. Spaces are not wrapped.
 
-**Lines** are computed from the rendered layout, so the element must be in the document and displayed when it is split. They are computed again automatically when the viewport width changes (not when only its height changes, as on mobile when the address bar hides).
+**Lines** are computed from the rendered layout, so the element must be in the document and displayed when it is split. Words and characters are wrapped before the lines are measured, so the lines take into account the width of your wrappers and of their CSS (padding, letter spacing, `inline-block` characters that lose the kerning). An inline element of your markup (`<a>`, `<strong>`...) is never cut: when it spans two lines, it stays whole in the first one. Lines are computed again automatically when the viewport width changes (not when only its height changes, as on mobile when the address bar hides).
 
 **Wrappers** receive the text already escaped for HTML (`&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`), and must return HTML. Quotes are not escaped: do not insert the text in an attribute without escaping it.
 
@@ -685,7 +685,7 @@ document.fonts.ready.then(() => {
 });
 ```
 
-`.st-word` and `.st-char` are inline by default: give them `display: inline-block` to use `transform` on them.
+`.st-word` and `.st-char` are inline by default: give them `display: inline-block` to use `transform` on them. With `inline-block` characters, also split by word: the browser may break a line between two `inline-block` boxes, so a word made of characters alone can be cut in the middle.
 
 ### Infinite yoyo
 

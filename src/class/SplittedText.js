@@ -93,14 +93,23 @@ SplittedText.defaults = {
 function prepare(instance) {
     const 
         element = instance._element,
-        innerHTML = instance._originalInnerHTML
+        innerHTML = instance._originalInnerHTML,
+        tempWrapper = getStringWrapper('st-word-temp')
 
     if (element.innerHTML !== innerHTML) {
         element.innerHTML = innerHTML
     }
 
     if (instance.byLine) {
-        wrapByWord(element, getStringWrapper('st-word-temp'))
+        // measure the lines on the final words and characters: splitting the
+        // characters drops the kerning and the CSS of the wrappers may change
+        // their width, so lines measured on whole words could overflow. The
+        // temporary span keeps one element per word, whatever the wrappers
+        wrapByWord(element, word => tempWrapper(instance.byWord ? instance.wordWrapper(word) : word))
+
+        if (instance.byChar) {
+            splitChars(element, instance)
+        }
     }
 }
 
@@ -161,21 +170,17 @@ function finish(instance) {
     const element = instance._element
 
     if (instance.byLine) {
+        // words and characters are already split, inside the lines
         element.innerHTML = instance._linesHTML
         element.innerHTML = unwrap(element, 'st-word-temp')
-    }
+    } else {
+        if (instance.byWord) {
+            wrapByWord(element, instance.wordWrapper)
+        }
 
-    if (instance.byWord) {
-        wrapByWord(element, instance.wordWrapper)
-    }
-
-    if (instance.byChar) {
-        element.innerHTML = split(
-            element,
-            '',
-            char => !whiteCharRegExp.test(char) ? instance.charWrapper(char) : char,
-            instance.preserve
-        )
+        if (instance.byChar) {
+            splitChars(element, instance)
+        }
     }
 
     // accessibility, opt-in: screen readers read the original text from the
@@ -282,6 +287,15 @@ function unwrap(element, className) {
 function getNewOuterHTML(node, strReplacement) {
     // a function replacement: a string one would read "$&", "$$"... in the text as patterns
     return node.outerHTML.replace('>' + node.innerHTML + '<', () => '>' + strReplacement + '<')
+}
+
+function splitChars(element, instance) {
+    element.innerHTML = split(
+        element,
+        '',
+        char => !whiteCharRegExp.test(char) ? instance.charWrapper(char) : char,
+        instance.preserve
+    )
 }
 
 function wrapByWord(element, wrapper) {
