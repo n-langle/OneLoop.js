@@ -48,19 +48,24 @@ class ThrottledEvent extends MainLoopEntry {
         this._target.removeEventListener(this._eventType, this._onEvent)
     }
 
+    // an unknown "when" is ignored, as addEventListener does with an unknown type
     add(when, callback) {
-        if (this._events[when].indexOf(callback) === -1) {
-            this._events[when].push(callback)
+        const callbacks = this._events[when]
+
+        if (callbacks && callbacks.indexOf(callback) === -1) {
+            callbacks.push(callback)
         }
 
         return this
     }
 
     remove(when, callback) {
-        const index = this._events[when].indexOf(callback)
+        const
+            callbacks = this._events[when] || [],
+            index = callbacks.indexOf(callback)
 
         if (index > -1) {
-            this._events[when].splice(index, 1)
+            callbacks.splice(index, 1)
         }
 
         return this
