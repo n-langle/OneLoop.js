@@ -674,12 +674,12 @@ class ScrollObserverEntry {
         this._isVisible = false;
         this.children = this.children ? getElements(this.children, this.element) : [];
 
-        this.refresh(scrollInfos);
-
-        this._isInitialised = true;
+        // measure only: the observer controls its new entries once all of them
+        // are measured, so that no callback write forces a layout between two reads
+        this.refresh(scrollInfos, true);
     }
 
-    refresh(scrollInfos) {
+    refresh(scrollInfos, measureOnly) {
         const
             bounding = this.element.getBoundingClientRect(),
             elementHeight = bounding.height,
@@ -714,7 +714,9 @@ class ScrollObserverEntry {
             Math.min(elementBottom + scrollY - this.startRTE.y, documentScrollSize.y - elementBottom - scrollY + elementHeight, documentScrollSize.y - windowHeight)
         );
 
-        this.control(scrollInfos);
+        if (!measureOnly) {
+            this.control(scrollInfos);
+        }
 
         return this
     }
@@ -745,9 +747,10 @@ class ScrollObserverEntry {
             this.onVisibilityEnd.call(this, scrollInfos, getMinOrMax(p1), getMinOrMax(p2));
         }
 
+        this._isInitialised = true;
         this.onAlways.call(this, scrollInfos, p1, p2);
 
-        return this 
+        return this
     }
 }
 
@@ -822,16 +825,21 @@ class ScrollObserver extends MainLoopEntry {
     observe(element, options) {
         const
             els = getElements(element),
-            scrollInfos = this.getScrollInfos();
+            scrollInfos = this.getScrollInfos(),
+            entries = [];
 
         for (let i = 0; i < els.length; i++) {
             if (this._elements.indexOf(els[i]) === -1) {
-                this._entries.push(new ScrollObserverEntry(els[i], options, scrollInfos));
+                entries.push(new ScrollObserverEntry(els[i], options, scrollInfos));
+                this._entries.push(entries[entries.length - 1]);
                 this._elements.push(els[i]);
             }
         }
 
-        return this	
+        // all the new entries are measured: now run their callbacks
+        controlAll(entries, scrollInfos);
+
+        return this
     }
 
     unobserve(element) {
@@ -853,9 +861,7 @@ class ScrollObserver extends MainLoopEntry {
 
         const infos = this.getScrollInfos();
 
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].control(infos);
-        }
+        controlAll(this._entries, infos);
 
         this._lastScroll.copy(infos.scroll);
 
@@ -893,11 +899,17 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     refresh() {
-        const scrollInfos = this.getScrollInfos();
-    
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].refresh(scrollInfos);
+        const
+            scrollInfos = this.getScrollInfos(),
+            entries = this._entries;
+
+        // measure every entry first, then run the callbacks: a callback that
+        // writes a style would otherwise force a layout on the next measure
+        for (let i = 0; i < entries.length; i++) {
+            entries[i].refresh(scrollInfos, true);
         }
+
+        controlAll(entries, scrollInfos);
 
         this.onRefresh.call(this, scrollInfos);
 
@@ -953,6 +965,15 @@ ScrollObserver.defaults = {
 };
 
 ScrollObserver.autoRefreshDelay = 1000;
+
+// ----
+// utils
+// ----
+function controlAll(entries, scrollInfos) {
+    for (let i = 0; i < entries.length; i++) {
+        entries[i].control(scrollInfos);
+    }
+}
 
 /* eslint-disable no-empty-character-class */
 

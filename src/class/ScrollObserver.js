@@ -57,16 +57,21 @@ class ScrollObserver extends MainLoopEntry {
     observe(element, options) {
         const
             els = getElements(element),
-            scrollInfos = this.getScrollInfos()
+            scrollInfos = this.getScrollInfos(),
+            entries = []
 
         for (let i = 0; i < els.length; i++) {
             if (this._elements.indexOf(els[i]) === -1) {
-                this._entries.push(new ScrollObserverEntry(els[i], options, scrollInfos))
+                entries.push(new ScrollObserverEntry(els[i], options, scrollInfos))
+                this._entries.push(entries[entries.length - 1])
                 this._elements.push(els[i])
             }
         }
 
-        return this	
+        // all the new entries are measured: now run their callbacks
+        controlAll(entries, scrollInfos)
+
+        return this
     }
 
     unobserve(element) {
@@ -88,9 +93,7 @@ class ScrollObserver extends MainLoopEntry {
 
         const infos = this.getScrollInfos()
 
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].control(infos)
-        }
+        controlAll(this._entries, infos)
 
         this._lastScroll.copy(infos.scroll)
 
@@ -128,11 +131,17 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     refresh() {
-        const scrollInfos = this.getScrollInfos()
-    
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].refresh(scrollInfos)
+        const
+            scrollInfos = this.getScrollInfos(),
+            entries = this._entries
+
+        // measure every entry first, then run the callbacks: a callback that
+        // writes a style would otherwise force a layout on the next measure
+        for (let i = 0; i < entries.length; i++) {
+            entries[i].refresh(scrollInfos, true)
         }
+
+        controlAll(entries, scrollInfos)
 
         this.onRefresh.call(this, scrollInfos)
 
@@ -188,5 +197,14 @@ ScrollObserver.defaults = {
 }
 
 ScrollObserver.autoRefreshDelay = 1000
+
+// ----
+// utils
+// ----
+function controlAll(entries, scrollInfos) {
+    for (let i = 0; i < entries.length; i++) {
+        entries[i].control(scrollInfos)
+    }
+}
 
 export default ScrollObserver
