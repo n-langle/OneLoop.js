@@ -975,12 +975,12 @@ function controlAll(entries, scrollInfos) {
     }
 }
 
-/* eslint-disable no-empty-character-class */
-
 const 
     instances = [],
-    specialCharRegExp = /(((?:[\u2700-\u27bf]|(?:\ud83c[\udde6-\uddff]){2}|[\ud800-\udbff][\udc00-\udfff]|[\u0023-\u0039]\ufe0f?\u20e3|\u3299|\u3297|\u303d|\u3030|\u24c2|\ud83c[\udd70-\udd71]|\ud83c[\udd7e-\udd7f]|\ud83c\udd8e|\ud83c[\udd91-\udd9a]|\ud83c[\udde6-\uddff]|[\ud83c[\ude01-\ude02]|\ud83c\ude1a|\ud83c\ude2f|[\ud83c[\ude32-\ude3a]|[\ud83c[\ude50-\ude51]|\u203c|\u2049|[\u25aa-\u25ab]|\u25b6|\u25c0|[\u25fb-\u25fe]|\u00a9|\u00ae|\u2122|\u2139|\ud83c\udc04|[\u2600-\u26FF]|\u2b05|\u2b06|\u2b07|\u2b1b|\u2b1c|\u2b50|\u2b55|\u231a|\u231b|\u2328|\u23cf|[\u23e9-\u23f3]|[\u23f8-\u23fa]|\ud83c\udccf|\u2934|\u2935|[\u2190-\u21ff])((\u200D(\u2640|\u2642)\uFE0F)|[]))|&([a-zA-Z]{2,6}|#[0-9]{2,5});)/g,
-    whiteCharRegExp = /(\s)/;
+    whiteCharRegExp = /(\s)/,
+    // Intl.Segmenter keeps a user-perceived character whole: emoji sequences
+    // (ZWJ, skin tones, flags, keycaps), combining accents, Indic clusters
+    segmenter = typeof Intl === 'object' && Intl.Segmenter && new Intl.Segmenter();
 let resize = null;
     
 class SplittedText {
@@ -1098,7 +1098,6 @@ class SplittedText {
         }
     
         if (this.byChar) {
-            element.innerHTML = wrapSpecialChar(element, this.charWrapper);
             element.innerHTML = split(
                 element,
                 '',
@@ -1141,9 +1140,9 @@ function traverseNode(element, textCallback, nodeCallback) {
         let child = childNodes[i];
 
         if (child.nodeType === 3) {
-            // child.data is decoded text: escape it before it goes back
-            // through innerHTML, otherwise "&lt;img ...&gt;" would become a real element
-            html += textCallback(escapeHTML(child.data));
+            // child.data is decoded text: the callback escapes it before it goes
+            // back through innerHTML, otherwise "&lt;img ...&gt;" would become a real element
+            html += textCallback(child.data);
         } else if (child.nodeType === 1) {
             html += nodeCallback(child);
         }
@@ -1152,16 +1151,13 @@ function traverseNode(element, textCallback, nodeCallback) {
     return html
 }
 
-function escapeHTML(text) {
-    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function graphemes(text) {
+    // without Intl.Segmenter (Firefox before 125), keep at least surrogate pairs whole
+    return segmenter ? Array.from(segmenter.segment(text), s => s.segment) : Array.from(text)
 }
 
-function wrapSpecialChar(element, wrapper) {
-    return traverseNode(
-        element,
-        text => text.replace(specialCharRegExp, wrapper),
-        child => getNewOuterHTML(child, wrapSpecialChar(child, wrapper))
-    )
+function escapeHTML(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 function split(element, separator, wrapper, preserve) {
@@ -1173,9 +1169,12 @@ function split(element, separator, wrapper, preserve) {
             // keep the whitespace around the text as it is: it separates the text
             // from the elements next to it. Words are split on any run of HTML
             // whitespace (not on a non-breaking space), so a line break followed
-            // by an indentation does not give empty words
+            // by an indentation does not give empty words. Characters are split
+            // on decoded text, so "&amp;" stays one character
             return trimmedText ?
-                text.replace(trimmedText, () => trimmedText.split(separator && /[ \t\n\r\f]+/).map(wrapper).join(separator))
+                text.replace(trimmedText, () => (separator ? trimmedText.split(/[ \t\n\r\f]+/) : graphemes(trimmedText))
+                    .map(part => wrapper(escapeHTML(part)))
+                    .join(separator))
                 :
                 text
         },
@@ -1191,7 +1190,7 @@ function split(element, separator, wrapper, preserve) {
 function unwrap(element, className) {
     return traverseNode(
         element,
-        text => text,
+        escapeHTML,
         child => child.classList.contains(className) ?
             child.innerHTML
             :
