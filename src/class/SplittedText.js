@@ -8,7 +8,8 @@ const
     // Intl.Segmenter keeps a user-perceived character whole: emoji sequences
     // (ZWJ, skin tones, flags, keycaps), combining accents, Indic clusters
     segmenter = typeof Intl === 'object' && Intl.Segmenter && new Intl.Segmenter()
-let resize = null
+let resize = null,
+    width = 0
     
 class SplittedText {
     constructor(element, options) {
@@ -17,19 +18,11 @@ class SplittedText {
         this._originalInnerHTML = element.innerHTML
         this._originalText = element.textContent
         this._element = element
-        let width = window.innerWidth
-        this._onResize = () => {
-            // lines only move when the viewport width changes: skip height-only
-            // resizes (mobile address bar showing or hiding while scrolling)
-            // and the frames where the width has not changed since last split
-            if (width !== window.innerWidth) {
-                width = window.innerWidth
-                this.split()
-            }
-        }
 
         if (!resize) {
             resize = new ThrottledEvent(window, 'resize')
+            resize.add('resize', onResize)
+            width = window.innerWidth
         }
 
         if (this.autoSplit) {
@@ -56,96 +49,17 @@ class SplittedText {
 
     restore() {
         this._element.innerHTML = this._originalInnerHTML
-        resize.remove('resize', this._onResize)
+        this._isSplit = false
 
         return this
     }
 
     split() {
-        const 
-            element = this._element,
-            innerHTML = this._originalInnerHTML
-
-        if (!innerHTML) {
-            return this
-        }
-
-        // reset the markup only: restore() would also unregister the resize
-        // callback, which byLine registers again just below
-        if (element.innerHTML !== innerHTML) {
-            element.innerHTML = innerHTML
-        }
-
-        if (this.byLine) {
-            wrapByWord(element, getStringWrapper('st-word-temp'))
-            
-            const
-                children = element.children,
-                // wrap the line without the whitespace after its last word,
-                // which goes back between this line and the next one
-                lineWrapper = line => {
-                    const content = line.trimEnd()
-                    return content ? this.lineWrapper(content) + line.slice(content.length) : line
-                }
-            let line = '',
-                html = '',
-                lastOffsetTop = children[0].offsetTop
-
-            resize.add('resize', this._onResize)
-
-            for (let i = 0; i < children.length; i++) {
-                const
-                    child = children[i],
-                    offsetTop = child.offsetTop,
-                    isBR = child.tagName === 'BR',
-                    next = child.nextSibling,
-                    // the whitespace really written after this child: adding a
-                    // space would split "<b>word</b>, " or "<b>word</b>s"
-                    after = next && next.nodeType === 3 ? next.data : ''
-
-                if (lastOffsetTop !== offsetTop || isBR) {
-                    html += lineWrapper(line)
-                    line = ''
-                }
-
-                if (!isBR) {
-                    line += child.outerHTML + after
-                } else {
-                    html += '<br />' + after
-                }
-
-                lastOffsetTop = offsetTop
-            }
-
-            element.innerHTML = html + lineWrapper(line)
-            element.innerHTML = unwrap(element, 'st-word-temp')
-        }
-
-        if (this.byWord) {
-            wrapByWord(element, this.wordWrapper)
-        }
-    
-        if (this.byChar) {
-            element.innerHTML = split(
-                element,
-                '',
-                char => !whiteCharRegExp.test(char) ? this.charWrapper(char) : char,
-                this.preserve
-            )
-        }
-
-        // accessibility, opt-in: screen readers read the original text from the
-        // markup returned by srOnlyWrapper, and skip the split text. The nodes
-        // are moved, not parsed again, and lines are already computed
-        const srOnly = this.srOnlyWrapper(escapeHTML(this._originalText))
-
-        if (srOnly) {
-            const hidden = document.createElement('span')
-
-            hidden.setAttribute('aria-hidden', 'true')
-            hidden.append(...element.childNodes)
-            element.append(hidden)
-            element.insertAdjacentHTML('afterbegin', srOnly)
+        if (this._originalInnerHTML) {
+            this._isSplit = true
+            prepare(this)
+            measure(this)
+            finish(this)
         }
 
         return this
@@ -170,6 +84,121 @@ SplittedText.defaults = {
 // ----
 // utils
 // ----
+// split() runs in three steps, so that a resize can run each step on every
+// instance before the next one: all the writes, then all the reads, then
+// all the writes. The browser computes the layout once, at the first read,
+// instead of once per instance
+
+// writes: the original markup, and a span around each word to measure lines
+function prepare(instance) {
+    const 
+        element = instance._element,
+        innerHTML = instance._originalInnerHTML
+
+    if (element.innerHTML !== innerHTML) {
+        element.innerHTML = innerHTML
+    }
+
+    if (instance.byLine) {
+        wrapByWord(element, getStringWrapper('st-word-temp'))
+    }
+}
+
+// reads only: the position of each word gives the lines
+function measure(instance) {
+    if (instance.byLine) {
+        const
+            children = instance._element.children,
+            // wrap the line without the whitespace after its last word,
+            // which goes back between this line and the next one
+            lineWrapper = line => {
+                const content = line.trimEnd()
+                return content ? instance.lineWrapper(content) + line.slice(content.length) : line
+            }
+        let line = '',
+            html = '',
+            lastOffsetTop = children[0].offsetTop
+
+        for (let i = 0; i < children.length; i++) {
+            const
+                child = children[i],
+                offsetTop = child.offsetTop,
+                isBR = child.tagName === 'BR',
+                next = child.nextSibling,
+                // the whitespace really written after this child: adding a
+                // space would split "<b>word</b>, " or "<b>word</b>s"
+                after = next && next.nodeType === 3 ? next.data : ''
+
+            if (lastOffsetTop !== offsetTop || isBR) {
+                html += lineWrapper(line)
+                line = ''
+            }
+
+            if (!isBR) {
+                line += child.outerHTML + after
+            } else {
+                html += '<br />' + after
+            }
+
+            lastOffsetTop = offsetTop
+        }
+
+        instance._linesHTML = html + lineWrapper(line)
+    }
+}
+
+// writes: the lines, then the words, the characters and the copy for screen readers
+function finish(instance) {
+    const element = instance._element
+
+    if (instance.byLine) {
+        element.innerHTML = instance._linesHTML
+        element.innerHTML = unwrap(element, 'st-word-temp')
+    }
+
+    if (instance.byWord) {
+        wrapByWord(element, instance.wordWrapper)
+    }
+
+    if (instance.byChar) {
+        element.innerHTML = split(
+            element,
+            '',
+            char => !whiteCharRegExp.test(char) ? instance.charWrapper(char) : char,
+            instance.preserve
+        )
+    }
+
+    // accessibility, opt-in: screen readers read the original text from the
+    // markup returned by srOnlyWrapper, and skip the split text. The nodes
+    // are moved, not parsed again, and lines are already computed
+    const srOnly = instance.srOnlyWrapper(escapeHTML(instance._originalText))
+
+    if (srOnly) {
+        const hidden = document.createElement('span')
+
+        hidden.setAttribute('aria-hidden', 'true')
+        hidden.append(...element.childNodes)
+        element.append(hidden)
+        element.insertAdjacentHTML('afterbegin', srOnly)
+    }
+}
+
+function onResize() {
+    // lines only move when the viewport width changes: skip height-only
+    // resizes (mobile address bar showing or hiding while scrolling) and the
+    // frames where the width has not changed since the last split
+    if (width !== window.innerWidth) {
+        width = window.innerWidth
+
+        const list = instances.filter(instance => instance._isSplit && instance.byLine)
+
+        list.forEach(prepare)
+        list.forEach(measure)
+        list.forEach(finish)
+    }
+}
+
 function getStringWrapper(className) {
     return (str) => '<span class="' + className + '">' + str + '</span>'
 }
