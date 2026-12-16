@@ -108,7 +108,8 @@ function prepare(instance) {
 function measure(instance) {
     if (instance.byLine) {
         const
-            children = instance._element.children,
+            element = instance._element,
+            children = element.children,
             // wrap the line without the whitespace after its last word,
             // which goes back between this line and the next one
             lineWrapper = line => {
@@ -117,7 +118,15 @@ function measure(instance) {
             }
         let line = '',
             html = '',
-            lastOffsetTop = children[0].offsetTop
+            lastOffsetTop
+
+        // no word (empty or whitespace only content): no line to wrap
+        if (!children.length) {
+            instance._linesHTML = element.innerHTML
+            return
+        }
+
+        lastOffsetTop = children[0].offsetTop
 
         for (let i = 0; i < children.length; i++) {
             const
