@@ -14,6 +14,7 @@ class Tween extends MainLoopEntry {
         this._direction = this.reverse ? 1 : 0
         this._pauseDuration = 0
         this._pauseTime = null
+        this._loops = 0
 
         if (this.autoStart) {
             this.start()
@@ -23,6 +24,7 @@ class Tween extends MainLoopEntry {
     reset() {
         clearTimeout(this._timer)
         this._pauseTime = null
+        this._loops = 0
         this._range = 1
         this._executed = 0
         this._direction = this.reverse ? 1 : 0
@@ -105,9 +107,13 @@ class Tween extends MainLoopEntry {
         this.onUpdate(timestamp, tick, lastValue)
         this.onComplete(timestamp, tick, lastValue)
 
-        if (this.loop > 0) {
-            this.loop--
+        // count the laps apart from the loop option, which stays as set:
+        // a tween started again runs all its loops again
+        if (this._loops < this.loop) {
+            this._loops++
             this.start()
+        } else {
+            this._loops = 0
         }
 
         return this
