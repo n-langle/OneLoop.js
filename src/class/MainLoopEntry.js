@@ -1,7 +1,7 @@
-import mainLoop from '../object/mainLoop'
-import assign from '../function/assign'
-import noop from '../function/noop'
-import now from '../function/now'
+import mainLoop from '../object/mainLoop.js'
+import assign from '../function/assign.js'
+import noop from '../function/noop.js'
+import now from '../function/now.js'
 
 class MainLoopEntry {
     constructor(options) {

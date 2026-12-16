@@ -1,12 +1,12 @@
-import assign from '../function/assign'
-import getElements from '../function/getElements'
-import MainLoopEntry from '../class/MainLoopEntry'
-import ThrottledEvent from '../class/ThrottledEvent'
-import ScrollObserverEntry from '../class/ScrollObserverEntry'
-import Vector2 from '../class/Vector2'
-import getWindowScroll from '../function/getWindowScroll'
-import getDocumentScrollSize from '../function/getDocumentScrollSize'
-import noop from '../function/noop'
+import assign from '../function/assign.js'
+import getElements from '../function/getElements.js'
+import MainLoopEntry from '../class/MainLoopEntry.js'
+import ThrottledEvent from '../class/ThrottledEvent.js'
+import ScrollObserverEntry from '../class/ScrollObserverEntry.js'
+import Vector2 from '../class/Vector2.js'
+import getWindowScroll from '../function/getWindowScroll.js'
+import getDocumentScrollSize from '../function/getDocumentScrollSize.js'
+import noop from '../function/noop.js'
 
 const
     instances = []
@@ -24,7 +24,6 @@ class ScrollObserver extends MainLoopEntry {
         this._onResize = () => this.refresh()
         this._lastScroll = getWindowScroll()
         this._needsUpdate = true
-        this._lastSize = getDocumentScrollSize()
 
         resize = resize || new ThrottledEvent(window, 'resize')
         scroll = scroll || new ThrottledEvent(window, 'scroll')
@@ -39,9 +38,8 @@ class ScrollObserver extends MainLoopEntry {
     destroy() {
         if (this._needsUpdate) {
             this._needsUpdate = false
+            this.stop()
 
-            // no need to control the index
-            // the flag needsUpdate does the job
             instances.splice(instances.indexOf(this), 1)
 
             if (instances.length === 0) {
@@ -59,26 +57,40 @@ class ScrollObserver extends MainLoopEntry {
     observe(element, options) {
         const
             els = getElements(element),
-            scrollInfos = this.getScrollInfos()
+            scrollInfos = this.getScrollInfos(),
+            entries = []
+
+        // copy on write: a frame running the callbacks keeps its own arrays
+        this._elements = this._elements.slice()
+        this._entries = this._entries.slice()
 
         for (let i = 0; i < els.length; i++) {
             if (this._elements.indexOf(els[i]) === -1) {
-                this._entries.push(new ScrollObserverEntry(els[i], options, scrollInfos))
+                entries.push(new ScrollObserverEntry(els[i], options, scrollInfos))
+                this._entries.push(entries[entries.length - 1])
                 this._elements.push(els[i])
             }
         }
 
-        return this	
+        // all the new entries are measured: now run their callbacks
+        controlAll(entries, scrollInfos)
+
+        return this
     }
 
     unobserve(element) {
         const els = getElements(element)
 
+        // copy on write: a frame running the callbacks keeps its own arrays,
+        // and skips the entries removed meanwhile
+        this._elements = this._elements.slice()
+        this._entries = this._entries.slice()
+
         for (let i = 0; i < els.length; i++) {
             let index = this._elements.indexOf(els[i])
             if (index > -1) {
                 this._elements.splice(index, 1)
-                this._entries.splice(index, 1)
+                this._entries.splice(index, 1)[0]._isUnobserved = true
             }
         }
 
@@ -90,9 +102,7 @@ class ScrollObserver extends MainLoopEntry {
 
         const infos = this.getScrollInfos()
 
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].control(infos)
-        }
+        controlAll(this._entries, infos)
 
         this._lastScroll.copy(infos.scroll)
 
@@ -100,10 +110,11 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     needsUpdate() {
-        return this._needsUpdate && 
-            scroll.needsUpdate() || 
-            this.scrollDivider > 1 && 
-			getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        return this._needsUpdate && (
+            scroll.needsUpdate() ||
+            this.scrollDivider > 1 &&
+            getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        )
     }
 
     hasEntry() {
@@ -129,11 +140,17 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     refresh() {
-        const scrollInfos = this.getScrollInfos()
-    
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].refresh(scrollInfos)
+        const
+            scrollInfos = this.getScrollInfos(),
+            entries = this._entries
+
+        // measure every entry first, then run the callbacks: a callback that
+        // writes a style would otherwise force a layout on the next measure
+        for (let i = 0; i < entries.length; i++) {
+            entries[i].refresh(scrollInfos, true)
         }
+
+        controlAll(entries, scrollInfos)
 
         this.onRefresh.call(this, scrollInfos)
 
@@ -189,5 +206,16 @@ ScrollObserver.defaults = {
 }
 
 ScrollObserver.autoRefreshDelay = 1000
+
+// ----
+// utils
+// ----
+function controlAll(entries, scrollInfos) {
+    for (let i = 0; i < entries.length; i++) {
+        if (!entries[i]._isUnobserved) {
+            entries[i].control(scrollInfos)
+        }
+    }
+}
 
 export default ScrollObserver

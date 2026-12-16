@@ -1,22 +1,32 @@
-import now from '../function/now'
+import now from '../function/now.js'
 
 const 
     entries = []
 let raf = null,
-    lastTime = null
+    lastTime = null,
+    // index of the entry being updated: remove() moves it back when it takes
+    // out an entry already visited, so the next one is not skipped
+    current
 
 // ----
 // the loop
 // ----
-function loop(timestamp) {
-    const tick = (timestamp - lastTime) / 16.66
+function loop() {
+    // read the same clock as start(), pause() and resume: the rAF timestamp is
+    // the frame start, often earlier than a now() taken during that frame,
+    // which gave a negative progress and tick on the first update
+    const
+        timestamp = now(),
+        tick = (timestamp - lastTime) / 16.66
         
-    for (let i = 0; i < entries.length; i++) {					
-        if (entries[i].needsUpdate(timestamp)) {
-            entries[i].update(timestamp, tick)
+    for (current = 0; current < entries.length; current++) {
+        const entry = entries[current]
+
+        if (entry.needsUpdate(timestamp)) {
+            entry.update(timestamp, tick)
         } else {
-            entries.splice(i, 1)[0].complete(timestamp, tick)
-            i--
+            mainLoop.remove(entry)
+            entry.complete(timestamp, tick)
         }
     }
 
@@ -28,7 +38,7 @@ function loop(timestamp) {
     }
 }
 
-export default {
+const mainLoop = {
     add(entry) {
         if (entries.indexOf(entry) === -1) {
             entries.push(entry)
@@ -41,11 +51,19 @@ export default {
         return this
     },
 
+    has(entry) {
+        return entries.indexOf(entry) > -1
+    },
+
     remove(entry) {
         const index = entries.indexOf(entry)
 
         if (index > -1) {
             entries.splice(index, 1)
+
+            if (index <= current) {
+                current--
+            }
         }
 
         return this
@@ -71,3 +89,5 @@ export default {
         this.stop()
     }
 }
+
+export default mainLoop

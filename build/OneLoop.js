@@ -3,11 +3,10 @@
 * Copyright 2022 OneLoop.js
 * Author: Nicolas Langle
 * Repository: https://github.com/n-langle/OneLoop.js
-* Version: 5.3.1
+* Version: 5.4.0
 * SPDX-License-Identifier: MIT
 * 
 * Credit for easing functions goes to : https://github.com/ai/easings.net/blob/master/src/easings/easingsFunctions.ts
-* Credit for Emoji regexp goes to : https://medium.com/reactnative/emojis-in-javascript-f693d0eb79fb
 */
 var easings = (function() {
     const
@@ -127,20 +126,30 @@ var now = () => performance.now();
 const 
     entries = [];
 let raf = null,
-    lastTime = null;
+    lastTime = null,
+    // index of the entry being updated: remove() moves it back when it takes
+    // out an entry already visited, so the next one is not skipped
+    current;
 
 // ----
 // the loop
 // ----
-function loop(timestamp) {
-    const tick = (timestamp - lastTime) / 16.66;
+function loop() {
+    // read the same clock as start(), pause() and resume: the rAF timestamp is
+    // the frame start, often earlier than a now() taken during that frame,
+    // which gave a negative progress and tick on the first update
+    const
+        timestamp = now(),
+        tick = (timestamp - lastTime) / 16.66;
         
-    for (let i = 0; i < entries.length; i++) {					
-        if (entries[i].needsUpdate(timestamp)) {
-            entries[i].update(timestamp, tick);
+    for (current = 0; current < entries.length; current++) {
+        const entry = entries[current];
+
+        if (entry.needsUpdate(timestamp)) {
+            entry.update(timestamp, tick);
         } else {
-            entries.splice(i, 1)[0].complete(timestamp, tick);
-            i--;
+            mainLoop.remove(entry);
+            entry.complete(timestamp, tick);
         }
     }
 
@@ -152,7 +161,7 @@ function loop(timestamp) {
     }
 }
 
-var mainLoop = {
+const mainLoop = {
     add(entry) {
         if (entries.indexOf(entry) === -1) {
             entries.push(entry);
@@ -165,11 +174,19 @@ var mainLoop = {
         return this
     },
 
+    has(entry) {
+        return entries.indexOf(entry) > -1
+    },
+
     remove(entry) {
         const index = entries.indexOf(entry);
 
         if (index > -1) {
             entries.splice(index, 1);
+
+            if (index <= current) {
+                current--;
+            }
         }
 
         return this
@@ -267,6 +284,7 @@ class Tween extends MainLoopEntry {
         this._direction = this.reverse ? 1 : 0;
         this._pauseDuration = 0;
         this._pauseTime = null;
+        this._loops = 0;
 
         if (this.autoStart) {
             this.start();
@@ -274,7 +292,9 @@ class Tween extends MainLoopEntry {
     }
 
     reset() {
+        clearTimeout(this._timer);
         this._pauseTime = null;
+        this._loops = 0;
         this._range = 1;
         this._executed = 0;
         this._direction = this.reverse ? 1 : 0;
@@ -286,15 +306,31 @@ class Tween extends MainLoopEntry {
     }
 
     pause() {
-        this._pauseTime = now();
-        mainLoop.remove(this);
+        // cancel a delayed start, and only record a pause for a running tween:
+        // a tween paused before it started, or paused twice, must not resume
+        // from a wrong position
+        clearTimeout(this._timer);
+
+        if (mainLoop.has(this)) {
+            this._pauseTime = now();
+            mainLoop.remove(this);
+        }
+
         return this
     }
 
+    stop() {
+        clearTimeout(this._timer);
+        return super.stop()
+    }
+
     start(delay) {
+        // a new call replaces any pending delayed start
+        clearTimeout(this._timer);
 
         if (delay !== 0 && !delay) {
-            delay = this.delay;
+            // resuming a paused tween does not wait for the delay again
+            delay = this._pauseTime ? 0 : this.delay;
         }
 
         if (delay === 0) {
@@ -314,7 +350,7 @@ class Tween extends MainLoopEntry {
 
             mainLoop.add(this);
         } else {
-            setTimeout(this.start.bind(this, 0), delay);
+            this._timer = setTimeout(this.start.bind(this, 0), delay);
         }
 
         return this
@@ -322,7 +358,10 @@ class Tween extends MainLoopEntry {
 
     update(timestamp, tick) {
         const
-            result = (easings[this.easing]((timestamp - (this._startTime + this._pauseDuration)) / (this.duration * this._range)) * this._range) + 1 - this._range,
+            // easing is the name of one of the easings, or a function of its own
+            // (typeof first: easings[fn] would turn the function source into a key every frame)
+            easing = typeof this.easing === 'function' ? this.easing : easings[this.easing],
+            result = (easing((timestamp - (this._startTime + this._pauseDuration)) / (this.duration * this._range)) * this._range) + 1 - this._range,
             percent = compute[this._direction](result);
 
         this._executed = percent;
@@ -341,9 +380,13 @@ class Tween extends MainLoopEntry {
         this.onUpdate(timestamp, tick, lastValue);
         this.onComplete(timestamp, tick, lastValue);
 
-        if (this.loop > 0) {
-            this.loop--;
+        // count the laps apart from the loop option, which stays as set:
+        // a tween started again runs all its loops again
+        if (this._loops < this.loop) {
+            this._loops++;
             this.start();
+        } else {
+            this._loops = 0;
         }
 
         return this
@@ -429,19 +472,24 @@ class ThrottledEvent extends MainLoopEntry {
         this._target.removeEventListener(this._eventType, this._onEvent);
     }
 
+    // an unknown "when" is ignored, as addEventListener does with an unknown type
     add(when, callback) {
-        if (this._events[when].indexOf(callback) === -1) {
-            this._events[when].push(callback);
+        const callbacks = this._events[when];
+
+        if (callbacks && callbacks.indexOf(callback) === -1) {
+            callbacks.push(callback);
         }
 
         return this
     }
 
     remove(when, callback) {
-        const index = this._events[when].indexOf(callback);
+        const
+            callbacks = this._events[when] || [],
+            index = callbacks.indexOf(callback);
 
         if (index > -1) {
-            this._events[when].splice(index, 1);
+            callbacks.splice(index, 1);
         }
 
         return this
@@ -506,8 +554,14 @@ class ThrottledEvent extends MainLoopEntry {
 // utils
 // ----
 function dispatch(array, e) {
-    for (let i = 0; i < array.length; i++) {
-        array[i](e);
+    // iterate over a snapshot: a callback may add or remove callbacks (itself included)
+    // while we loop. Like EventTarget, a callback removed during dispatch is not called
+    const callbacks = array.slice();
+
+    for (let i = 0; i < callbacks.length; i++) {
+        if (array.indexOf(callbacks[i]) > -1) {
+            callbacks[i](e);
+        }
     }
 }
 
@@ -622,12 +676,12 @@ class ScrollObserverEntry {
         this._isVisible = false;
         this.children = this.children ? getElements(this.children, this.element) : [];
 
-        this.refresh(scrollInfos);
-
-        this._isInitialised = true;
+        // measure only: the observer controls its new entries once all of them
+        // are measured, so that no callback write forces a layout between two reads
+        this.refresh(scrollInfos, true);
     }
 
-    refresh(scrollInfos) {
+    refresh(scrollInfos, measureOnly) {
         const
             bounding = this.element.getBoundingClientRect(),
             elementHeight = bounding.height,
@@ -662,7 +716,9 @@ class ScrollObserverEntry {
             Math.min(elementBottom + scrollY - this.startRTE.y, documentScrollSize.y - elementBottom - scrollY + elementHeight, documentScrollSize.y - windowHeight)
         );
 
-        this.control(scrollInfos);
+        if (!measureOnly) {
+            this.control(scrollInfos);
+        }
 
         return this
     }
@@ -693,9 +749,10 @@ class ScrollObserverEntry {
             this.onVisibilityEnd.call(this, scrollInfos, getMinOrMax(p1), getMinOrMax(p2));
         }
 
+        this._isInitialised = true;
         this.onAlways.call(this, scrollInfos, p1, p2);
 
-        return this 
+        return this
     }
 }
 
@@ -737,7 +794,6 @@ class ScrollObserver extends MainLoopEntry {
         this._onResize = () => this.refresh();
         this._lastScroll = getWindowScroll();
         this._needsUpdate = true;
-        this._lastSize = getDocumentScrollSize();
 
         resize$1 = resize$1 || new ThrottledEvent(window, 'resize');
         scroll = scroll || new ThrottledEvent(window, 'scroll');
@@ -752,9 +808,8 @@ class ScrollObserver extends MainLoopEntry {
     destroy() {
         if (this._needsUpdate) {
             this._needsUpdate = false;
+            this.stop();
 
-            // no need to control the index
-            // the flag needsUpdate does the job
             instances$1.splice(instances$1.indexOf(this), 1);
 
             if (instances$1.length === 0) {
@@ -772,26 +827,40 @@ class ScrollObserver extends MainLoopEntry {
     observe(element, options) {
         const
             els = getElements(element),
-            scrollInfos = this.getScrollInfos();
+            scrollInfos = this.getScrollInfos(),
+            entries = [];
+
+        // copy on write: a frame running the callbacks keeps its own arrays
+        this._elements = this._elements.slice();
+        this._entries = this._entries.slice();
 
         for (let i = 0; i < els.length; i++) {
             if (this._elements.indexOf(els[i]) === -1) {
-                this._entries.push(new ScrollObserverEntry(els[i], options, scrollInfos));
+                entries.push(new ScrollObserverEntry(els[i], options, scrollInfos));
+                this._entries.push(entries[entries.length - 1]);
                 this._elements.push(els[i]);
             }
         }
 
-        return this	
+        // all the new entries are measured: now run their callbacks
+        controlAll(entries, scrollInfos);
+
+        return this
     }
 
     unobserve(element) {
         const els = getElements(element);
 
+        // copy on write: a frame running the callbacks keeps its own arrays,
+        // and skips the entries removed meanwhile
+        this._elements = this._elements.slice();
+        this._entries = this._entries.slice();
+
         for (let i = 0; i < els.length; i++) {
             let index = this._elements.indexOf(els[i]);
             if (index > -1) {
                 this._elements.splice(index, 1);
-                this._entries.splice(index, 1);
+                this._entries.splice(index, 1)[0]._isUnobserved = true;
             }
         }
 
@@ -803,9 +872,7 @@ class ScrollObserver extends MainLoopEntry {
 
         const infos = this.getScrollInfos();
 
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].control(infos);
-        }
+        controlAll(this._entries, infos);
 
         this._lastScroll.copy(infos.scroll);
 
@@ -813,10 +880,11 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     needsUpdate() {
-        return this._needsUpdate && 
-            scroll.needsUpdate() || 
-            this.scrollDivider > 1 && 
-			getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        return this._needsUpdate && (
+            scroll.needsUpdate() ||
+            this.scrollDivider > 1 &&
+            getWindowScroll().subtract(this._lastScroll).magnitude() > 1
+        )
     }
 
     hasEntry() {
@@ -842,11 +910,17 @@ class ScrollObserver extends MainLoopEntry {
     }
 
     refresh() {
-        const scrollInfos = this.getScrollInfos();
-    
-        for (let i = 0; i < this._entries.length; i++) {
-            this._entries[i].refresh(scrollInfos);
+        const
+            scrollInfos = this.getScrollInfos(),
+            entries = this._entries;
+
+        // measure every entry first, then run the callbacks: a callback that
+        // writes a style would otherwise force a layout on the next measure
+        for (let i = 0; i < entries.length; i++) {
+            entries[i].refresh(scrollInfos, true);
         }
+
+        controlAll(entries, scrollInfos);
 
         this.onRefresh.call(this, scrollInfos);
 
@@ -903,24 +977,38 @@ ScrollObserver.defaults = {
 
 ScrollObserver.autoRefreshDelay = 1000;
 
-/* eslint-disable no-empty-character-class */
+// ----
+// utils
+// ----
+function controlAll(entries, scrollInfos) {
+    for (let i = 0; i < entries.length; i++) {
+        if (!entries[i]._isUnobserved) {
+            entries[i].control(scrollInfos);
+        }
+    }
+}
 
 const 
     instances = [],
-    specialCharRegExp = /(((?:[\u2700-\u27bf]|(?:\ud83c[\udde6-\uddff]){2}|[\ud800-\udbff][\udc00-\udfff]|[\u0023-\u0039]\ufe0f?\u20e3|\u3299|\u3297|\u303d|\u3030|\u24c2|\ud83c[\udd70-\udd71]|\ud83c[\udd7e-\udd7f]|\ud83c\udd8e|\ud83c[\udd91-\udd9a]|\ud83c[\udde6-\uddff]|[\ud83c[\ude01-\ude02]|\ud83c\ude1a|\ud83c\ude2f|[\ud83c[\ude32-\ude3a]|[\ud83c[\ude50-\ude51]|\u203c|\u2049|[\u25aa-\u25ab]|\u25b6|\u25c0|[\u25fb-\u25fe]|\u00a9|\u00ae|\u2122|\u2139|\ud83c\udc04|[\u2600-\u26FF]|\u2b05|\u2b06|\u2b07|\u2b1b|\u2b1c|\u2b50|\u2b55|\u231a|\u231b|\u2328|\u23cf|[\u23e9-\u23f3]|[\u23f8-\u23fa]|\ud83c\udccf|\u2934|\u2935|[\u2190-\u21ff])((\u200D(\u2640|\u2642)\uFE0F)|[]))|&([a-zA-Z]{2,6}|#[0-9]{2,5});|<|>)/g,
-    whiteCharRegExp = /(\s)/;
-let resize = null;
+    whiteCharRegExp = /(\s)/,
+    // Intl.Segmenter keeps a user-perceived character whole: emoji sequences
+    // (ZWJ, skin tones, flags, keycaps), combining accents, Indic clusters
+    segmenter = typeof Intl === 'object' && Intl.Segmenter && new Intl.Segmenter();
+let resize = null,
+    width = 0;
     
 class SplittedText {
     constructor(element, options) {
         assign(this, SplittedText.defaults, options);
 
         this._originalInnerHTML = element.innerHTML;
+        this._originalText = element.textContent;
         this._element = element;
-        this._onResize = this.split.bind(this);
 
         if (!resize) {
             resize = new ThrottledEvent(window, 'resize');
+            resize.add('resize', onResize);
+            width = window.innerWidth;
         }
 
         if (this.autoSplit) {
@@ -947,72 +1035,17 @@ class SplittedText {
 
     restore() {
         this._element.innerHTML = this._originalInnerHTML;
-        resize.remove('resize', this._onResize);
+        this._isSplit = false;
 
         return this
     }
 
     split() {
-        const 
-            element = this._element,
-            innerHTML = this._originalInnerHTML;
-
-        if (!innerHTML) {
-            return this
-        }
-
-        if (element.innerHTML !== innerHTML) {
-            this.restore();
-        }
-
-        if (this.byLine) {
-            wrapByWord(element, getStringWrapper('st-word-temp'));
-            
-            const
-                children = element.children,
-                lineWrapper = (line, suffix) => line ? this.lineWrapper(line) + suffix : '';
-            let line = '',
-                html = '',
-                lastOffsetTop = children[0].offsetTop;
-
-            resize.add('resize', this._onResize);
-
-            for (let i = 0; i < children.length; i++) {
-                const
-                    child = children[i],
-                    offsetTop = child.offsetTop,
-                    isBR = child.tagName === 'BR';
-
-                if (lastOffsetTop !== offsetTop || isBR) {
-                    html += lineWrapper(line.substring(-1), ' ');
-                    line = '';
-                }
-
-                if (!isBR) {
-                    line += child.outerHTML + ' ';
-                } else {
-                    html += '<br />';
-                }
-
-                lastOffsetTop = offsetTop;
-            }
-
-            element.innerHTML = html + lineWrapper(line, '');
-            element.innerHTML = unwrap(element, 'st-word-temp');
-        }
-
-        if (this.byWord) {
-            wrapByWord(element, this.wordWrapper);
-        }
-    
-        if (this.byChar) {
-            element.innerHTML = wrapSpecialChar(element, this.charWrapper);
-            element.innerHTML = split(
-                element,
-                '',
-                char => !whiteCharRegExp.test(char) ? this.charWrapper(char) : char,
-                this.preserve
-            );
+        if (this._originalInnerHTML) {
+            this._isSplit = true;
+            prepare(this);
+            measure(this);
+            finish(this);
         }
 
         return this
@@ -1031,11 +1064,141 @@ SplittedText.defaults = {
     lineWrapper: getStringWrapper('st-line'),
     wordWrapper: getStringWrapper('st-word'),
     charWrapper: getStringWrapper('st-char'),
+    srOnlyWrapper: noop,
 };
 
 // ----
 // utils
 // ----
+// split() runs in three steps, so that a resize can run each step on every
+// instance before the next one: all the writes, then all the reads, then
+// all the writes. The browser computes the layout once, at the first read,
+// instead of once per instance
+
+// writes: the original markup, and a span around each word to measure lines
+function prepare(instance) {
+    const 
+        element = instance._element,
+        innerHTML = instance._originalInnerHTML,
+        tempWrapper = getStringWrapper('st-word-temp');
+
+    if (element.innerHTML !== innerHTML) {
+        element.innerHTML = innerHTML;
+    }
+
+    if (instance.byLine) {
+        // measure the lines on the final words and characters: splitting the
+        // characters drops the kerning and the CSS of the wrappers may change
+        // their width, so lines measured on whole words could overflow. The
+        // temporary span keeps one element per word, whatever the wrappers
+        wrapByWord(element, word => tempWrapper(instance.byWord ? instance.wordWrapper(word) : word));
+
+        if (instance.byChar) {
+            splitChars(element, instance);
+        }
+    }
+}
+
+// reads only: the position of each word gives the lines
+function measure(instance) {
+    if (instance.byLine) {
+        const
+            element = instance._element,
+            children = element.children,
+            // wrap the line without the whitespace after its last word,
+            // which goes back between this line and the next one
+            lineWrapper = line => {
+                const content = line.trimEnd();
+                return content ? instance.lineWrapper(content) + line.slice(content.length) : line
+            };
+        let line = '',
+            html = '',
+            lastOffsetTop;
+
+        // no word (empty or whitespace only content): no line to wrap
+        if (!children.length) {
+            instance._linesHTML = element.innerHTML;
+            return
+        }
+
+        lastOffsetTop = children[0].offsetTop;
+
+        for (let i = 0; i < children.length; i++) {
+            const
+                child = children[i],
+                offsetTop = child.offsetTop,
+                isBR = child.tagName === 'BR',
+                next = child.nextSibling,
+                // the whitespace really written after this child: adding a
+                // space would split "<b>word</b>, " or "<b>word</b>s"
+                after = next && next.nodeType === 3 ? next.data : '';
+
+            if (lastOffsetTop !== offsetTop || isBR) {
+                html += lineWrapper(line);
+                line = '';
+            }
+
+            if (!isBR) {
+                line += child.outerHTML + after;
+            } else {
+                html += '<br />' + after;
+            }
+
+            lastOffsetTop = offsetTop;
+        }
+
+        instance._linesHTML = html + lineWrapper(line);
+    }
+}
+
+// writes: the lines, then the words, the characters and the copy for screen readers
+function finish(instance) {
+    const element = instance._element;
+
+    if (instance.byLine) {
+        // words and characters are already split, inside the lines
+        element.innerHTML = instance._linesHTML;
+        element.innerHTML = unwrap(element, 'st-word-temp');
+    } else {
+        if (instance.byWord) {
+            wrapByWord(element, instance.wordWrapper);
+        }
+
+        if (instance.byChar) {
+            splitChars(element, instance);
+        }
+    }
+
+    // accessibility, opt-in: screen readers read the original text from the
+    // markup returned by srOnlyWrapper, and skip the split text. The nodes
+    // are moved, not parsed again, and lines are already computed
+    const srOnly = instance.srOnlyWrapper(escapeHTML(instance._originalText));
+
+    if (srOnly) {
+        const hidden = document.createElement('span');
+
+        hidden.setAttribute('aria-hidden', 'true');
+        hidden.append(...element.childNodes);
+        element.append(hidden);
+        element.insertAdjacentHTML('afterbegin', srOnly);
+    }
+}
+
+function onResize() {
+    // lines only move when the viewport width changes: skip height-only
+    // resizes (mobile address bar showing or hiding while scrolling) and the
+    // frames where the width has not changed since the last split
+    if (width !== window.innerWidth) {
+        width = window.innerWidth;
+
+        const list = instances.filter(instance => instance._isSplit && instance.byLine);
+
+        list.forEach(prepare);
+        list.forEach(measure);
+        list.forEach(finish);
+    }
+}
+
 function getStringWrapper(className) {
     return (str) => '<span class="' + className + '">' + str + '</span>'
 }
@@ -1049,6 +1212,8 @@ function traverseNode(element, textCallback, nodeCallback) {
         let child = childNodes[i];
 
         if (child.nodeType === 3) {
+            // child.data is decoded text: the callback escapes it before it goes
+            // back through innerHTML, otherwise "&lt;img ...&gt;" would become a real element
             html += textCallback(child.data);
         } else if (child.nodeType === 1) {
             html += nodeCallback(child);
@@ -1058,20 +1223,13 @@ function traverseNode(element, textCallback, nodeCallback) {
     return html
 }
 
-function preserveCode(element) {
-    return traverseNode(
-        element,
-        text => text.replace('<', '[<]'),
-        child => getNewOuterHTML(child, preserveCode(child))
-    )
+function graphemes(text) {
+    // without Intl.Segmenter (Firefox before 125), keep at least surrogate pairs whole
+    return segmenter ? Array.from(segmenter.segment(text), s => s.segment) : Array.from(text)
 }
 
-function wrapSpecialChar(element, wrapper) {
-    return traverseNode(
-        element,
-        text => text.replace(specialCharRegExp, wrapper),
-        child => getNewOuterHTML(child, wrapSpecialChar(child, wrapper))
-    )
+function escapeHTML(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 function split(element, separator, wrapper, preserve) {
@@ -1079,11 +1237,17 @@ function split(element, separator, wrapper, preserve) {
         element,
         text => {
             const trimmedText = text.trim();
-            const spaceAfter = text.charAt(text.length - 1) === ' ' ? ' ' : '';
 
-            return trimmedText !== '' ?
-                (separator === '' ? text : trimmedText).split(separator).map(wrapper).join(separator) + spaceAfter
-                : 
+            // keep the whitespace around the text as it is: it separates the text
+            // from the elements next to it. Words are split on any run of HTML
+            // whitespace (not on a non-breaking space), so a line break followed
+            // by an indentation does not give empty words. Characters are split
+            // on decoded text, so "&amp;" stays one character
+            return trimmedText ?
+                text.replace(trimmedText, () => (separator ? trimmedText.split(/[ \t\n\r\f]+/) : graphemes(trimmedText))
+                    .map(part => wrapper(escapeHTML(part)))
+                    .join(separator))
+                :
                 text
         },
         child => {
@@ -1098,7 +1262,7 @@ function split(element, separator, wrapper, preserve) {
 function unwrap(element, className) {
     return traverseNode(
         element,
-        text => text,
+        escapeHTML,
         child => child.classList.contains(className) ?
             child.innerHTML
             :
@@ -1107,12 +1271,21 @@ function unwrap(element, className) {
 }
 
 function getNewOuterHTML(node, strReplacement) {
-    return node.outerHTML.replace('>' + node.innerHTML + '<', '>' + strReplacement + '<')
+    // a function replacement: a string one would read "$&", "$$"... in the text as patterns
+    return node.outerHTML.replace('>' + node.innerHTML + '<', () => '>' + strReplacement + '<')
+}
+
+function splitChars(element, instance) {
+    element.innerHTML = split(
+        element,
+        '',
+        char => !whiteCharRegExp.test(char) ? instance.charWrapper(char) : char,
+        instance.preserve
+    );
 }
 
 function wrapByWord(element, wrapper) {
-    element.innerHTML = preserveCode(element);
-    element.innerHTML = split(element, ' ', wrapper).replace('[<]', '&lt;');
+    element.innerHTML = split(element, ' ', wrapper);
 }
 
 // ----

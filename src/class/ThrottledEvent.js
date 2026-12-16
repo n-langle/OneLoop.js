@@ -1,4 +1,4 @@
-import MainLoopEntry from './MainLoopEntry'
+import MainLoopEntry from './MainLoopEntry.js'
 
 const instances = []
 
@@ -48,19 +48,24 @@ class ThrottledEvent extends MainLoopEntry {
         this._target.removeEventListener(this._eventType, this._onEvent)
     }
 
+    // an unknown "when" is ignored, as addEventListener does with an unknown type
     add(when, callback) {
-        if (this._events[when].indexOf(callback) === -1) {
-            this._events[when].push(callback)
+        const callbacks = this._events[when]
+
+        if (callbacks && callbacks.indexOf(callback) === -1) {
+            callbacks.push(callback)
         }
 
         return this
     }
 
     remove(when, callback) {
-        const index = this._events[when].indexOf(callback)
+        const
+            callbacks = this._events[when] || [],
+            index = callbacks.indexOf(callback)
 
         if (index > -1) {
-            this._events[when].splice(index, 1)
+            callbacks.splice(index, 1)
         }
 
         return this
@@ -125,8 +130,14 @@ class ThrottledEvent extends MainLoopEntry {
 // utils
 // ----
 function dispatch(array, e) {
-    for (let i = 0; i < array.length; i++) {
-        array[i](e)
+    // iterate over a snapshot: a callback may add or remove callbacks (itself included)
+    // while we loop. Like EventTarget, a callback removed during dispatch is not called
+    const callbacks = array.slice()
+
+    for (let i = 0; i < callbacks.length; i++) {
+        if (array.indexOf(callbacks[i]) > -1) {
+            callbacks[i](e)
+        }
     }
 }
 

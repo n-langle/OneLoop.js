@@ -1,9 +1,9 @@
-import assign from '../function/assign'
-import noop from '../function/noop'
-import getElements from '../function/getElements'
-import Vector2 from './Vector2'
-import getDocumentScrollSize from '../function/getDocumentScrollSize'
-import getWindowScroll from '../function/getWindowScroll'
+import assign from '../function/assign.js'
+import noop from '../function/noop.js'
+import getElements from '../function/getElements.js'
+import Vector2 from './Vector2.js'
+import getDocumentScrollSize from '../function/getDocumentScrollSize.js'
+import getWindowScroll from '../function/getWindowScroll.js'
 
 class ScrollObserverEntry {
     constructor(element, options, scrollInfos) {
@@ -14,12 +14,12 @@ class ScrollObserverEntry {
         this._isVisible = false
         this.children = this.children ? getElements(this.children, this.element) : []
 
-        this.refresh(scrollInfos)
-
-        this._isInitialised = true
+        // measure only: the observer controls its new entries once all of them
+        // are measured, so that no callback write forces a layout between two reads
+        this.refresh(scrollInfos, true)
     }
 
-    refresh(scrollInfos) {
+    refresh(scrollInfos, measureOnly) {
         const
             bounding = this.element.getBoundingClientRect(),
             elementHeight = bounding.height,
@@ -54,7 +54,9 @@ class ScrollObserverEntry {
             Math.min(elementBottom + scrollY - this.startRTE.y, documentScrollSize.y - elementBottom - scrollY + elementHeight, documentScrollSize.y - windowHeight)
         )
 
-        this.control(scrollInfos)
+        if (!measureOnly) {
+            this.control(scrollInfos)
+        }
 
         return this
     }
@@ -85,9 +87,10 @@ class ScrollObserverEntry {
             this.onVisibilityEnd.call(this, scrollInfos, getMinOrMax(p1), getMinOrMax(p2))
         }
 
+        this._isInitialised = true
         this.onAlways.call(this, scrollInfos, p1, p2)
 
-        return this 
+        return this
     }
 }
 
