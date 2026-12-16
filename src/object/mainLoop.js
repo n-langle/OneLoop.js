@@ -8,8 +8,13 @@ let raf = null,
 // ----
 // the loop
 // ----
-function loop(timestamp) {
-    const tick = (timestamp - lastTime) / 16.66
+function loop() {
+    // read the same clock as start(), pause() and resume: the rAF timestamp is
+    // the frame start, often earlier than a now() taken during that frame,
+    // which gave a negative progress and tick on the first update
+    const
+        timestamp = now(),
+        tick = (timestamp - lastTime) / 16.66
         
     for (let i = 0; i < entries.length; i++) {					
         if (entries[i].needsUpdate(timestamp)) {
