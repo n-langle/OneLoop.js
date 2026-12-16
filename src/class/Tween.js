@@ -21,6 +21,7 @@ class Tween extends MainLoopEntry {
     }
 
     reset() {
+        clearTimeout(this._timer)
         this._pauseTime = null
         this._range = 1
         this._executed = 0
@@ -33,15 +34,31 @@ class Tween extends MainLoopEntry {
     }
 
     pause() {
-        this._pauseTime = now()
-        mainLoop.remove(this)
+        // cancel a delayed start, and only record a pause for a running tween:
+        // a tween paused before it started, or paused twice, must not resume
+        // from a wrong position
+        clearTimeout(this._timer)
+
+        if (mainLoop.has(this)) {
+            this._pauseTime = now()
+            mainLoop.remove(this)
+        }
+
         return this
     }
 
+    stop() {
+        clearTimeout(this._timer)
+        return super.stop()
+    }
+
     start(delay) {
+        // a new call replaces any pending delayed start
+        clearTimeout(this._timer)
 
         if (delay !== 0 && !delay) {
-            delay = this.delay
+            // resuming a paused tween does not wait for the delay again
+            delay = this._pauseTime ? 0 : this.delay
         }
 
         if (delay === 0) {
@@ -61,7 +78,7 @@ class Tween extends MainLoopEntry {
 
             mainLoop.add(this)
         } else {
-            setTimeout(this.start.bind(this, 0), delay)
+            this._timer = setTimeout(this.start.bind(this, 0), delay)
         }
 
         return this

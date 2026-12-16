@@ -41,6 +41,10 @@ export default {
         return this
     },
 
+    has(entry) {
+        return entries.indexOf(entry) > -1
+    },
+
     remove(entry) {
         const index = entries.indexOf(entry)
 
