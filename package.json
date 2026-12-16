@@ -1,6 +1,6 @@
 {
     "name": "oneloop.js",
-    "version": "5.3.1",
+    "version": "5.4.0",
     "description": "Javascript animation library. Provide scroll observer, tween, throttled event, splitted text, vector2, easings in a bundle of about 5kb gzipped",
     "type": "module",
     "main": "./build/OneLoop.min.js",
@@ -41,7 +41,7 @@
         "throttled-event"
     ],
     "devDependencies": {
-		"concurrently": "^9.1.2",
+        "concurrently": "^9.1.2",
         "eslint": "8.36.0",
         "http-server": "^14.1.1",
         "rollup": "^4.40.2",
