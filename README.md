@@ -164,7 +164,7 @@ type ScrollInfos = {
 | `disableCheckOnAxis` | `''`, `'x'` or `'y'` | `''` | Ignore one axis when deciding if the element is visible. For a page that only scrolls vertically, an element wider than the viewport, or outside it horizontally, is still seen as visible with `'x'`. |
 | `onVisibilityStart` | function | no-op | The element enters the viewport. |
 | `onVisible` | function | no-op | Every frame while the element is in the viewport. |
-| `onVisibilityEnd` | function | no-op | The element leaves the viewport. Also called once by `observe()` for an element that is outside the viewport at that time, so you can set its initial state. |
+| `onVisibilityEnd` | function | no-op | The element leaves the viewport. Also called once by `observe()` for an element that is outside the viewport at that time, so you can set its initial state (`onVisible` is called just before, see the call order below). |
 | `onAlways` | function | no-op | Every frame, visible or not. |
 
 **The two progress values.** Both are `Vector2` objects (`x` for horizontal scrolling, `y` for vertical scrolling) and are not clamped: they go below 0 or above 1 outside their range.
@@ -180,8 +180,10 @@ type ScrollInfos = {
 | The element is visible | `onVisible(exact)`, `onAlways(exact)` |
 | The element leaves | `onVisible(rounded)`, `onVisibilityEnd(rounded)`, `onAlways(exact)` |
 | The element is hidden | `onAlways(exact)` |
+| `observe()`, element in the viewport | Same as when it enters |
+| `observe()`, element outside the viewport | Same as when it leaves: `onVisible(rounded)`, `onVisibilityEnd(rounded)`, `onAlways(exact)` |
 
-*Rounded* calls receive progress values rounded to `0` or `1`: `onVisible` always gets a call with the exact boundary value, even if the page scrolls fast and no frame lands exactly on it.
+*Rounded* calls receive progress values rounded to `0` or `1`: `onVisible` always gets a call with the exact boundary value, even if the page scrolls fast and no frame lands exactly on it. So `onVisible` does not mean that the element is on screen: every element outside the viewport gets one rounded call when it is observed. Keep expensive work (creating a tween, measuring) in `onVisibilityStart`.
 
 **Entry properties.** In the callbacks, `this` is a `ScrollObserverEntry`:
 
