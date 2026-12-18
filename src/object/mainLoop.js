@@ -6,7 +6,12 @@ let raf = null,
     lastTime = null,
     // index of the entry being updated: remove() moves it back when it takes
     // out an entry already visited, so the next one is not skipped
-    current
+    current,
+    // number of entries to update in this frame: an entry added during the
+    // loop (a looping tween that restarts, a tween started in a callback) is
+    // updated from the next frame, as its start time is later than this
+    // frame's timestamp and would give it a progress below 0
+    end
 
 // ----
 // the loop
@@ -19,7 +24,7 @@ function loop() {
         timestamp = now(),
         tick = (timestamp - lastTime) / 16.66
         
-    for (current = 0; current < entries.length; current++) {
+    for (current = 0, end = entries.length; current < end; current++) {
         const entry = entries[current]
 
         if (entry.needsUpdate(timestamp)) {
@@ -60,6 +65,10 @@ const mainLoop = {
 
         if (index > -1) {
             entries.splice(index, 1)
+
+            if (index < end) {
+                end--
+            }
 
             if (index <= current) {
                 current--
