@@ -13,7 +13,7 @@ OneLoop.js is a lightweight JavaScript animation toolkit for the browser: scroll
 
 OneLoop.js does not touch your styles: every tool gives you numbers (a progress between 0 and 1, a scroll position, a time) in a callback, and you decide what to write to the DOM. There is no timeline, no CSS property interpolation and no plugin system.
 
-Examples on [CodePen](https://codepen.io/collection/zxWBGm).
+Website: [oneloopjs.com](https://oneloopjs.com/). Examples on [CodePen](https://codepen.io/collection/zxWBGm).
 
 ## Contents
 
