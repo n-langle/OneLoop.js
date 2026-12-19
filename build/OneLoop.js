@@ -3,7 +3,7 @@
 * Copyright 2022 OneLoop.js
 * Author: Nicolas Langle
 * Repository: https://github.com/n-langle/OneLoop.js
-* Version: 5.4.0
+* Version: 5.4.1
 * SPDX-License-Identifier: MIT
 * 
 * Credit for easing functions goes to : https://github.com/ai/easings.net/blob/master/src/easings/easingsFunctions.ts
@@ -124,12 +124,18 @@ var easings = (function() {
 var now = () => performance.now();
 
 const 
-    entries = [];
+    // entries in update order; an entry removed during the loop leaves an
+    // empty slot, and the list is compacted once at the end of the frame:
+    // removing them one by one shifted the whole list each time, which made
+    // the frame where thousands of tweens end take several milliseconds
+    entries = [],
+    // the same entries, to know in constant time if one is in the loop
+    members = new Set();
 let raf = null,
     lastTime = null,
-    // index of the entry being updated: remove() moves it back when it takes
-    // out an entry already visited, so the next one is not skipped
-    current;
+    // index of the entry being updated, -1 outside the loop
+    current = -1,
+    hasEmptySlots = false;
 
 // ----
 // the loop
@@ -141,16 +147,36 @@ function loop() {
     const
         timestamp = now(),
         tick = (timestamp - lastTime) / 16.66;
-        
-    for (current = 0; current < entries.length; current++) {
-        const entry = entries[current];
 
-        if (entry.needsUpdate(timestamp)) {
-            entry.update(timestamp, tick);
-        } else {
-            mainLoop.remove(entry);
-            entry.complete(timestamp, tick);
+    // an entry added during the loop (a looping tween that restarts, a tween
+    // started in a callback) is updated from the next frame, as its start time
+    // is later than this frame's timestamp and would give it a progress below 0
+    for (let i = 0, end = entries.length; i < end; i++) {
+        const entry = entries[current = i];
+
+        if (entry) {
+            if (entry.needsUpdate(timestamp)) {
+                entry.update(timestamp, tick);
+            } else {
+                mainLoop.remove(entry);
+                entry.complete(timestamp, tick);
+            }
         }
+    }
+
+    current = -1;
+
+    if (hasEmptySlots) {
+        let length = 0;
+
+        for (let i = 0; i < entries.length; i++) {
+            if (entries[i]) {
+                entries[length++] = entries[i];
+            }
+        }
+
+        entries.length = length;
+        hasEmptySlots = false;
     }
 
     if (entries.length) {
@@ -163,7 +189,8 @@ function loop() {
 
 const mainLoop = {
     add(entry) {
-        if (entries.indexOf(entry) === -1) {
+        if (!members.has(entry)) {
+            members.add(entry);
             entries.push(entry);
             
             if (raf === null) {
@@ -175,17 +202,19 @@ const mainLoop = {
     },
 
     has(entry) {
-        return entries.indexOf(entry) > -1
+        return members.has(entry)
     },
 
     remove(entry) {
-        const index = entries.indexOf(entry);
+        if (members.delete(entry)) {
+            // the entry ending in the loop is the current one: no lookup
+            const index = entries[current] === entry ? current : entries.indexOf(entry);
 
-        if (index > -1) {
-            entries.splice(index, 1);
-
-            if (index <= current) {
-                current--;
+            if (current > -1) {
+                entries[index] = null;
+                hasEmptySlots = true;
+            } else {
+                entries.splice(index, 1);
             }
         }
 
@@ -209,6 +238,7 @@ const mainLoop = {
 
     destroy() {
         entries.length = 0;
+        members.clear();
         this.stop();
     }
 };
