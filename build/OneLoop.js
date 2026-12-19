@@ -3,7 +3,7 @@
 * Copyright 2022 OneLoop.js
 * Author: Nicolas Langle
 * Repository: https://github.com/n-langle/OneLoop.js
-* Version: 5.4.1
+* Version: 5.4.2
 * SPDX-License-Identifier: MIT
 * 
 * Credit for easing functions goes to : https://github.com/ai/easings.net/blob/master/src/easings/easingsFunctions.ts
@@ -1027,9 +1027,9 @@ const
 let resize = null,
     width = 0;
     
-class SplittedText {
+class SplitText {
     constructor(element, options) {
-        assign(this, SplittedText.defaults, options);
+        assign(this, SplitText.defaults, options);
 
         this._originalInnerHTML = element.innerHTML;
         this._originalText = element.textContent;
@@ -1085,7 +1085,7 @@ class SplittedText {
 // ----
 // statics
 // ----
-SplittedText.defaults = {
+SplitText.defaults = {
     autoSplit: true,
     byLine: false,
     byWord: false,
@@ -1321,7 +1321,7 @@ function wrapByWord(element, wrapper) {
 // ----
 // static
 // ----
-SplittedText.destroy = function() {
+SplitText.destroy = function() {
     while (instances[0]) {
         instances[0].destroy();
     }
@@ -1331,4 +1331,4 @@ var interpolate = (start, end, percent) => start + (end - start) * percent;
 
 var mapRange = (start, end, percent) => Math.min(Math.max(0, (percent - start) / (end - start)), 1);
 
-export { MainLoopEntry, ScrollObserver, SplittedText, ThrottledEvent, Tween, Vector2, easings, interpolate, mapRange };
+export { MainLoopEntry, ScrollObserver, SplitText, SplitText as SplittedText, ThrottledEvent, Tween, Vector2, easings, interpolate, mapRange };

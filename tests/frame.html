@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OneLoop.js regression frame</title>
+<style>
+    /* no scrollbar: its width differs between systems and would change the layout */
+    html { scrollbar-width: none; }
+    html::-webkit-scrollbar { display: none; }
+    body { margin: 0; font: 16px/1.4 Georgia, serif; }
+    #stage { position: relative; }
+    .st-word, .st-char { display: inline-block; }
+</style>
+<script>
+// Runs one scenario on one build, then posts its result to index.html.
+// Virtual clock: performance.now, Date.now, requestAnimationFrame, setTimeout
+// and setInterval are driven by the scenario, so every run sees exactly the
+// same frames and timings. Trusted scroll and resize events are blocked: the
+// scenarios dispatch their own.
+(function() {
+    const V = window.V = { t: 1000, timers: [], raf: [], id: 0, errors: [] }
+
+    performance.now = () => V.t
+    Date.now = () => V.t
+    window.requestAnimationFrame = cb => { const id = ++V.id; V.raf.push({ id, cb }); return id }
+    window.cancelAnimationFrame = id => { V.raf = V.raf.filter(r => r.id !== id) }
+    window.setTimeout = (cb, ms) => { const id = ++V.id; V.timers.push({ id, at: V.t + (ms || 0), cb }); return id }
+    window.setInterval = (cb, ms) => { const id = ++V.id; V.timers.push({ id, at: V.t + ms, cb, every: ms }); return id }
+    window.clearTimeout = window.clearInterval = id => { V.timers = V.timers.filter(x => x.id !== id) }
+
+    // an error thrown by a callback is recorded, and the clock goes on
+    V.run = fn => { try { fn() } catch (e) { V.errors.push(e.name + ': ' + e.message) } }
+    V.timersDue = () => {
+        for (;;) {
+            let next = null
+            for (const x of V.timers) if (x.at <= V.t && (!next || x.at < next.at || x.at === next.at && x.id < next.id)) next = x
+            if (!next) return
+            if (next.every) next.at += next.every
+            else V.timers = V.timers.filter(x => x !== next)
+            V.run(next.cb)
+        }
+    }
+    V.frame = (ms = 16) => {
+        V.t += ms
+        V.timersDue()
+        const q = V.raf
+        V.raf = []
+        q.forEach(r => V.run(() => r.cb(V.t)))
+    }
+    V.advance = total => { for (let x = 0; x < total; x += 16) V.frame(16) }
+
+    ;['scroll', 'resize'].forEach(type => window.addEventListener(type, e => {
+        if (e.isTrusted) e.stopImmediatePropagation()
+    }, true))
+})()
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+const params = new URLSearchParams(location.search), name = params.get('scenario')
+let result
+
+try {
+    const [lib, { default: scenarios }] = await Promise.all([
+        import(params.get('build')),
+        import('./scenarios.js')
+    ])
+
+    await document.fonts.ready
+    result = { value: scenarios[name](lib) }
+} catch (e) {
+    result = { error: e.name + ': ' + e.message }
+}
+
+parent.postMessage({ name, result: JSON.parse(JSON.stringify(result)) }, '*')
+</script>
+</body>
+</html>

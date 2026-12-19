@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneLoop.js regression tests</title>
+<!-- the fonts of oneloopjs.com; the page works with the fallbacks if they do not load -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+    /* colors and type of oneloopjs.com */
+    :root {
+        --ink: #0c0c0a;
+        --ink-2: #141412;
+        --paper: #ece8df;
+        --paper-dim: #ece8df9e;
+        --paper-faint: #ece8df24;
+        --line: #ece8df1f;
+        --accent: #ff4a1c;
+        --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --serif: 'Instrument Serif', 'Times New Roman', serif;
+    }
+    body { margin: 0 auto; max-width: 960px; padding: clamp(1rem, 2.4vw, 2.25rem); background: var(--ink); color: var(--paper); font: 14px/1.6 var(--mono); }
+    h1 { margin: 24px 0 8px; font: 400 clamp(2.75rem, 7vw, 5rem)/1 var(--serif); letter-spacing: -0.03em; }
+    h1 em { color: var(--accent); }
+    p { margin: 0 0 12px; color: var(--paper-dim); }
+    .label { color: var(--paper-dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+    fieldset { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 28px 0; padding: 16px 0; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    label { cursor: pointer; }
+    input[type=checkbox] { accent-color: var(--accent); }
+    button { padding: 10px 18px; border: 1px solid var(--paper-faint); border-radius: 999px; background: transparent; color: var(--paper); font: 13px var(--mono); cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--paper-dim); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    #run { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+    #run:hover:not(:disabled) { border-color: var(--paper); }
+    button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    code { font: 13px var(--mono); }
+    .summary { margin: 0 0 24px; padding: 0; list-style: none; }
+    .summary li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .summary li::before { content: '●'; margin-right: 10px; color: var(--paper-faint); }
+    .summary .pass::before { color: var(--paper); }
+    .summary .fail::before, .summary strong { color: var(--accent); }
+    .summary strong { font-weight: 500; }
+    .version { color: var(--paper-dim); font-size: 12px; }
+    details { margin: 8px 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--ink-2); }
+    details.fail { border-color: #ff4a1c66; }
+    summary { cursor: pointer; }
+    pre { overflow: auto; max-height: 320px; margin: 8px 0; padding: 12px; border-radius: 8px; background: var(--ink); color: var(--paper); font: 12px/1.5 var(--mono); }
+    #frames { position: fixed; left: -10000px; top: 0; }
+    #frames iframe { width: 800px; height: 600px; border: 0; }
+</style>
+</head>
+<body>
+<p class="label">OneLoop.js</p>
+<h1>Regression <em>tests</em></h1>
+<p>Every scenario runs alone in a fresh frame (800 × 600, virtual clock) and its result is compared with <code>tests/expected.json</code>. Run them after every change, on the sources and on the builds.</p>
+
+<fieldset>
+    <label><input type="checkbox" name="build" value="../src/main.js" checked> <code>src/main.js</code></label>
+    <label><input type="checkbox" name="build" value="../build/OneLoop.js" checked> <code>build/OneLoop.js</code></label>
+    <label><input type="checkbox" name="build" value="../build/OneLoop.min.js" checked> <code>build/OneLoop.min.js</code></label>
+    <button id="run" type="button">Run</button>
+    <button id="save" type="button" disabled>Download new expected values</button>
+</fieldset>
+
+<ul class="summary" id="summary"></ul>
+<div id="details"></div>
+<div id="frames" aria-hidden="true"></div>
+
+<script type="module">
+import scenarios from './scenarios.js'
+
+const
+    names = Object.keys(scenarios),
+    runButton = document.getElementById('run'),
+    saveButton = document.getElementById('save'),
+    summary = document.getElementById('summary'),
+    details = document.getElementById('details'),
+    frames = document.getElementById('frames'),
+    // frames run in parallel: each one has its own clock
+    CONCURRENCY = 4
+let lastResults = null
+
+// one scenario on one build, in a fresh frame
+function runScenario(build, name, runId) {
+    return new Promise(resolve => {
+        const frame = document.createElement('iframe')
+        const timer = setTimeout(() => done({ error: 'Timeout: the scenario did not answer in 10 s' }), 10000)
+        function done(result) {
+            clearTimeout(timer)
+            window.removeEventListener('message', onMessage)
+            frame.remove()
+            resolve(result)
+        }
+        function onMessage(e) {
+            if (e.source === frame.contentWindow && e.data && e.data.name === name) done(e.data.result)
+        }
+        window.addEventListener('message', onMessage)
+        // the query string asks the server for a fresh copy of the build
+        frame.src = 'frame.html?scenario=' + encodeURIComponent(name) + '&build=' + encodeURIComponent(build + '?run=' + runId + '-' + name)
+        frames.append(frame)
+    })
+}
+
+async function runBuild(build, runId, onProgress) {
+    const results = {}
+    let next = 0
+    async function worker() {
+        while (next < names.length) {
+            const name = names[next++]
+            results[name] = await runScenario(build, name, runId)
+            onProgress()
+        }
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+    return results
+}
+
+// same data: compared as JSON, keys in the order the scenario wrote them
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+// the path of the first difference, to show where a result changed
+function firstDifference(expected, actual, path = '') {
+    if (same(expected, actual)) return null
+    if (expected && actual && typeof expected === 'object' && typeof actual === 'object') {
+        const keys = [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+        for (const key of keys) {
+            const found = firstDifference(expected[key], actual[key], path + (Array.isArray(expected) ? '[' + key + ']' : '.' + key))
+            if (found) return found
+        }
+    }
+    return { path: path || '(whole value)', expected, actual }
+}
+
+async function getVersion(build) {
+    try {
+        const text = await (await fetch(build + '?version=' + Date.now())).text()
+        const match = text.match(/Version: ([^\s*]+)/)
+        return match ? 'version ' + match[1] : 'sources'
+    } catch (e) {
+        return 'not found'
+    }
+}
+
+const escape = str => String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const show = value => escape(value === undefined ? 'undefined' : JSON.stringify(value, null, 2))
+
+async function run() {
+    const builds = [...document.querySelectorAll('[name=build]:checked')].map(input => input.value)
+    const expected = await (await fetch('expected.json?run=' + Date.now())).json().catch(() => ({}))
+    const runId = Date.now()
+
+    runButton.disabled = saveButton.disabled = true
+    summary.innerHTML = details.innerHTML = ''
+    lastResults = {}
+
+    for (const build of builds) {
+        const item = document.createElement('li'), label = build.replace('../', '')
+        let count = 0
+        summary.append(item)
+        const version = await getVersion(build)
+        const results = await runBuild(build, runId, () => {
+            item.innerHTML = `<code>${label}</code> <span class="version">(${version})</span>: running ${++count} / ${names.length}…`
+        })
+        lastResults[build] = results
+
+        const failures = names.filter(name => !(name in expected) || !same(results[name], { value: expected[name] }))
+        const removed = Object.keys(expected).filter(name => !names.includes(name))
+
+        item.className = failures.length || removed.length ? 'fail' : 'pass'
+        item.innerHTML = `<code>${label}</code> <span class="version">(${version})</span>: `
+            + (failures.length ? `<strong>${failures.length} failed</strong>, ` : '')
+            + `${names.length - failures.length} / ${names.length} passed`
+            + (removed.length ? `, ${removed.length} expected values without a scenario (${removed.map(escape).join(', ')})` : '')
+
+        for (const name of failures) {
+            const result = results[name], block = document.createElement('details')
+            let body
+            if (!(name in expected)) {
+                body = '<p>No expected value: a new scenario. Download the new expected values to add it.</p><pre>' + show(result.value) + '</pre>'
+            } else if (result.error) {
+                body = '<p>The scenario threw an error.</p><pre>' + escape(result.error) + '</pre>'
+            } else {
+                const diff = firstDifference(expected[name], result.value)
+                body = `<p>First difference at <code>${escape(diff.path)}</code></p>`
+                    + `<p>Expected</p><pre>${show(diff.expected)}</pre><p>Actual</p><pre>${show(diff.actual)}</pre>`
+            }
+            block.className = 'fail'
+            block.innerHTML = `<summary><code>${label}</code> › <strong>${escape(name)}</strong></summary>${body}`
+            details.append(block)
+        }
+    }
+
+    runButton.disabled = false
+    saveButton.disabled = !builds.length
+}
+
+// writes the results of the first selected build as the new expected values:
+// replace tests/expected.json with the file, and review the diff before committing
+function save() {
+    const results = Object.values(lastResults)[0], out = {}
+    for (const name of names) {
+        if (results[name].error) {
+            alert('Not saved: ' + name + ' threw an error (' + results[name].error + ')')
+            return
+        }
+        out[name] = results[name].value
+    }
+    const link = document.createElement('a')
+    // one line per scenario: the diff of expected.json shows which ones changed
+    const json = '{\n' + names.map(name => '  ' + JSON.stringify(name) + ': ' + JSON.stringify(out[name])).join(',\n') + '\n}\n'
+    link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    link.download = 'expected.json'
+    link.click()
+    URL.revokeObjectURL(link.href)
+}
+
+runButton.addEventListener('click', run)
+saveButton.addEventListener('click', save)
+run()
+</script>
+</body>
+</html>

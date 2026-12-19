@@ -1,7 +1,7 @@
 {
     "name": "oneloop.js",
-    "version": "5.4.1",
-    "description": "Javascript animation library. Provide scroll observer, tween, throttled event, splitted text, vector2, easings in a bundle of about 5kb gzipped",
+    "version": "5.4.2",
+    "description": "Javascript animation library. Provide scroll observer, tween, throttled event, split text, vector2, easings in a bundle of about 5kb gzipped",
     "type": "module",
     "main": "./build/OneLoop.min.js",
     "module": "./src/main.js",
@@ -12,7 +12,7 @@
     ],
     "scripts": {
         "start": "npm run dev",
-        "dev": "concurrently --names \"ROLLUP,HTTP\" -c \"bgBlue.bold,bgRed.bold\" \"rollup -c rollup.config.js  --watch\" \"http-server --proxy http://localhost:8080/test/\"%",
+        "dev": "concurrently --names \"ROLLUP,HTTP\" -c \"bgBlue.bold,bgRed.bold\" \"rollup -c rollup.config.js  --watch\" \"http-server -c-1 --proxy http://localhost:8080/test/\"",
         "build": "rollup -c rollup.config.js && rollup -c rollup.config.js --environment BUILD:production",
         "test": "echo \"Error: no test specified\" && exit 1"
     },
@@ -20,11 +20,12 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "https://github.com/n-langle/OneLoop.js"
+        "url": "git+https://github.com/n-langle/OneLoop.js.git"
     },
     "bugs": {
         "url": "https://github.com/n-langle/OneLoop.js/issues"
     },
+    "homepage": "https://oneloopjs.com/",
     "publishConfig": {
         "@n-langle:registry": "https://npm.pkg.github.com"
     },
@@ -37,7 +38,7 @@
         "easings",
         "tween",
         "scroll-observer",
-        "splitted-text",
+        "split-text",
         "throttled-event"
     ],
     "devDependencies": {

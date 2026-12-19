@@ -4,7 +4,7 @@
 //   feat (Tween): accept a function as easing   ->   **Features:**
 //                                                     - Tween: accept a function as easing
 //
-// Only feat, fix and perf commits are listed; docs, chore, ci... are left out.
+// Only feat, fix, perf and test commits are listed; docs, chore, ci... are left out.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -23,7 +23,8 @@ const
     sections = [
         ['feat', 'Features'],
         ['fix', 'Fix'],
-        ['perf', 'Performance']
+        ['perf', 'Performance'],
+        ['test', 'Tests']
     ],
     entries = {}
 
