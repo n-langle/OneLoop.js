@@ -5,7 +5,7 @@ OneLoop.js
 
 [npm]: https://img.shields.io/npm/v/oneloop.js
 [npm-url]: https://www.npmjs.com/package/oneloop.js
-[build-size]: https://badgen.net/bundlephobia/minzip/oneloop.js
+[build-size]: https://img.shields.io/bundlephobia/minzip/oneloop.js
 [build-size-url]: https://bundlephobia.com/result?p=oneloop.js
 
 [![NPM Package][npm]][npm-url]
