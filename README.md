@@ -1,3 +1,5 @@
+<a href="https://oneloopjs.com/"><img src=".github/banner.svg" alt="OneLoop, go to oneloopjs.com" width="100%"></a>
+
 OneLoop.js
 ==========
 
