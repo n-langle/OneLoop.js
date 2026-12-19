@@ -23,7 +23,7 @@ Website: [oneloopjs.com](https://oneloopjs.com/). Examples on [CodePen](https://
 - [ScrollObserver](#scrollobserver)
 - [Tween](#tween)
 - [ThrottledEvent](#throttledevent)
-- [SplittedText](#splittedtext)
+- [SplitText](#splittext)
 - [MainLoopEntry](#mainloopentry)
 - [Vector2](#vector2)
 - [easings](#easings)
@@ -39,7 +39,7 @@ Website: [oneloopjs.com](https://oneloopjs.com/). Examples on [CodePen](https://
 | `ScrollObserver` | class | Run callbacks with the progress of elements through the viewport while the page scrolls. |
 | `Tween` | class | Animate a value from 0 to 1 over a duration, with easing, delay, loops and yoyo. |
 | `ThrottledEvent` | class | Listen to a frequent DOM event (`scroll`, `resize`, `mousemove`...) with start, once-per-frame and end callbacks. |
-| `SplittedText` | class | Wrap the lines, words and/or characters of an element in `<span>` elements to animate them. |
+| `SplitText` | class | Wrap the lines, words and/or characters of an element in `<span>` elements to animate them. |
 | `MainLoopEntry` | class | Base class to run your own code on the shared animation loop. |
 | `Vector2` | class | 2D vector used for scroll values, also handy in your own code. |
 | `easings` | object | 31 easing functions, `t => value`, usable on their own or by name in `Tween`. |
@@ -48,7 +48,7 @@ Website: [oneloopjs.com](https://oneloopjs.com/). Examples on [CodePen](https://
 
 ```javascript
 import {
-    ScrollObserver, Tween, ThrottledEvent, SplittedText,
+    ScrollObserver, Tween, ThrottledEvent, SplitText,
     MainLoopEntry, Vector2, easings, interpolate, mapRange
 } from 'oneloop.js';
 ```
@@ -89,7 +89,7 @@ The library can be imported on the server (SSR with Next.js, Nuxt, Astro...): no
 
 **`this` in callbacks** is the instance that calls them: the tween, the scroll observer entry, the throttled event... Use a regular `function` (not an arrow function) when you need it.
 
-**Defaults are public.** Each class exposes its default options as a static `defaults` object (`Tween.defaults`, `ScrollObserver.defaults`, `SplittedText.defaults`). Change them once to change the defaults of every instance created afterwards:
+**Defaults are public.** Each class exposes its default options as a static `defaults` object (`Tween.defaults`, `ScrollObserver.defaults`, `SplitText.defaults`). Change them once to change the defaults of every instance created afterwards:
 
 ```javascript
 Tween.defaults.duration = 600;
@@ -370,15 +370,17 @@ ThrottledEvent.getInstance(window, 'scroll', 'header') !== scroll; // true
 
 `ThrottledEvent.destroy()` destroys every instance created by `getInstance`. Instances created with `new` are not concerned.
 
-## SplittedText
+## SplitText
 
 Wraps the lines, words and/or characters of an element in `<span>` elements, so you can animate them one by one. Inline elements inside the text (`<a>`, `<strong>`, `<em>`...) are kept, and their content is split too.
 
+`SplitText` was called `SplittedText` before 5.4.2. The old name is still exported as an alias of the same class, so existing code keeps working; use `SplitText` in new code.
+
 ```javascript
-import { SplittedText } from 'oneloop.js';
+import { SplitText } from 'oneloop.js';
 
 const title = document.querySelector('h1');
-const splitted = new SplittedText(title, { byWord: true, byChar: true });
+const splitText = new SplitText(title, { byWord: true, byChar: true });
 
 // <h1><span class="st-word"><span class="st-char">H</span><span class="st-char">i</span></span> ...</h1>
 title.querySelectorAll('.st-char').forEach((char, index) => {
@@ -389,7 +391,7 @@ title.querySelectorAll('.st-char').forEach((char, index) => {
 ### Constructor
 
 ```typescript
-new SplittedText(element: Element, options?: {
+new SplitText(element: Element, options?: {
     autoSplit?: boolean,
     byLine?: boolean,
     byWord?: boolean,
@@ -425,7 +427,7 @@ The options can be combined. `{ byLine: true, byWord: true, byChar: true }` give
 **Wrappers** receive the text already escaped for HTML (`&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`), and must return HTML. Quotes are not escaped: do not insert the text in an attribute without escaping it.
 
 ```javascript
-new SplittedText(element, {
+new SplitText(element, {
     byWord: true,
     wordWrapper: word => `<span class="word"><span class="word__inner">${ word }</span></span>`
 });
@@ -436,7 +438,7 @@ new SplittedText(element, {
 Some screen readers read a text split into characters one character at a time, or words with pauses between them. With `srOnlyWrapper`, screen readers read the original text instead:
 
 ```javascript
-new SplittedText(title, {
+new SplitText(title, {
     byChar: true,
     srOnlyWrapper: text => `<span class="sr-only">${ text }</span>`
 });
@@ -468,8 +470,8 @@ new SplittedText(title, {
 
 | Member | Description |
 | --- | --- |
-| `SplittedText.destroy()` | Destroys every instance. |
-| `SplittedText.defaults` | Default options of the constructor. |
+| `SplitText.destroy()` | Destroys every instance. |
+| `SplitText.defaults` | Default options of the constructor. |
 
 ## MainLoopEntry
 
@@ -671,7 +673,7 @@ new ScrollObserver().observe('.counter', {
 const title = document.querySelector('.title');
 
 document.fonts.ready.then(() => {
-    new SplittedText(title, { byWord: true });
+    new SplitText(title, { byWord: true });
 
     title.querySelectorAll('.st-word').forEach((word, index) => {
         new Tween({
@@ -722,17 +724,17 @@ new MainLoopEntry({
 
 ## Good to know
 
-- **Split the text after the fonts are loaded.** `byLine` measures the rendered text. If a web font loads after the split, the lines are wrong. Wait for your fonts (`document.fonts.ready`, or the font loading strategy of your project) before creating the `SplittedText`.
+- **Split the text after the fonts are loaded.** `byLine` measures the rendered text. If a web font loads after the split, the lines are wrong. Wait for your fonts (`document.fonts.ready`, or the font loading strategy of your project) before creating the `SplitText`.
 - **Reduced motion is up to you.** The library does not read `prefers-reduced-motion`. Check `matchMedia('(prefers-reduced-motion: reduce)').matches` and skip or shorten your animations.
 - **Accessibility of split text.** Some screen readers read a text split into characters one character at a time. Use the [`srOnlyWrapper` option](#accessibility), or handle it in your own markup.
-- **`SplittedText` keeps the HTML it found at construction.** `split()` and `restore()` always start from it: changes made to the element content after the constructor are lost on the next split. Destroy the instance and create a new one after changing the text.
+- **`SplitText` keeps the HTML it found at construction.** `split()` and `restore()` always start from it: changes made to the element content after the constructor are lost on the next split. Destroy the instance and create a new one after changing the text.
 - **Write styles in callbacks, read layout outside of them.** `ScrollObserver` measures all elements before running their callbacks. Reading the layout inside a callback (`offsetHeight`, `getBoundingClientRect()`) after writing a style forces the browser to compute the layout again.
-- **Destroy what you create in single-page applications.** Call `destroy()` when a component unmounts, or the static `destroy()` of each class (`ScrollObserver.destroy()`, `SplittedText.destroy()`, `ThrottledEvent.destroy()`) when the page changes.
+- **Destroy what you create in single-page applications.** Call `destroy()` when a component unmounts, or the static `destroy()` of each class (`ScrollObserver.destroy()`, `SplitText.destroy()`, `ThrottledEvent.destroy()`) when the page changes.
 - **Do not mix import paths.** Import from `'oneloop.js'` everywhere. Importing both `'oneloop.js'` and `'oneloop.js/build/OneLoop.min.js'` in the same bundle loads the library twice, with two loops and separate instances.
 
 ## Browser support
 
-All current browsers: Chrome, Edge, Firefox, Safari (desktop and mobile). The library uses ES2019 (classes, arrow functions, `String.prototype.trimEnd`), `requestAnimationFrame` and `performance.now()`. `Intl.Segmenter`, used to split characters, is optional (see [SplittedText](#splittedtext)).
+All current browsers: Chrome, Edge, Firefox, Safari (desktop and mobile). The library uses ES2019 (classes, arrow functions, `String.prototype.trimEnd`), `requestAnimationFrame` and `performance.now()`. `Intl.Segmenter`, used to split characters, is optional (see [SplitText](#splittext)).
 
 ## License
 
