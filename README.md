@@ -31,6 +31,7 @@ Website: [oneloopjs.com](https://oneloopjs.com/). Examples on [CodePen](https://
 - [Recipes](#recipes)
 - [Good to know](#good-to-know)
 - [Browser support](#browser-support)
+- [Regression tests](#regression-tests)
 
 ## At a glance
 
@@ -735,6 +736,19 @@ new MainLoopEntry({
 ## Browser support
 
 All current browsers: Chrome, Edge, Firefox, Safari (desktop and mobile). The library uses ES2019 (classes, arrow functions, `String.prototype.trimEnd`), `requestAnimationFrame` and `performance.now()`. `Intl.Segmenter`, used to split characters, is optional (see [SplitText](#splittext)).
+
+## Regression tests
+
+The repository has a regression test page, `tests/index.html`: 72 scenarios that cover every class, method and option, and the edge cases known so far (callbacks order, loops, pause and resume, vertical and horizontal scroll, text with inline elements, entities, emoji, copy for screen readers...). Each scenario runs alone in a fresh frame with a virtual clock, and its result is compared with the value saved in `tests/expected.json`. The page runs them on the sources and on both builds.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open `/tests/` on the address printed by `npm run dev` (`http://localhost:8080/tests/` by default). `npm run dev` rebuilds `build/OneLoop.js` only: run `npm run build` before checking `build/OneLoop.min.js`. Every scenario must pass on the three before a release.
+
+When a change is intended, the failing scenarios show the first difference. Check it, then click **Download new expected values**, replace `tests/expected.json` with the downloaded file and review its diff before committing. A new scenario goes in `tests/scenarios.js`: it returns plain data, and must not depend on the fonts (where lines break) or on the browser.
 
 ## License
 
